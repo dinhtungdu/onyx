@@ -29,10 +29,38 @@ const t = {
 
 const obs = await startObsidian();
 console.log(`Obsidian is up on port ${obs.port}; root ${obs.root}`);
+const builtinProviders = await obs.eval("app.plugins.plugins.onyx.models.getProviders().map((p) => p.id)");
+
+/**
+ * Scenarios share one Obsidian, so each starts from the same state: the vault window, Settings closed, only the built-in
+ * providers, no saved credentials or default model, and an empty chat. (A scenario that registers a faux provider or
+ * saves a key would otherwise change what the next one sees.)
+ */
+async function reset() {
+	await obs.tab("vault");
+	await obs.eval(`(async () => {
+		const p = app.plugins.plugins.onyx, builtin = new Set(${JSON.stringify(builtinProviders)});
+		app.setting.close();
+		for (const provider of p.models.getProviders()) if (!builtin.has(provider.id)) p.models.deleteProvider(provider.id);
+		for (const { providerId } of await p.credentials.list()) await p.credentials.delete(providerId);
+		p.settings.defaultModel = undefined;
+		p.settings.defaultEffort = undefined;
+		await p.saveSettings();
+		await p.alfred.deleteHistory();
+		return true;
+	})()`);
+}
+
 try {
 	for (const file of files) {
 		console.log(`\n${file.replace(`${repo}/`, "")}`);
-		await (await import(pathToFileURL(file).href)).default(obs, t);
+		try {
+			await reset();
+			await (await import(pathToFileURL(file).href)).default(obs, t);
+		} catch (error) {
+			failures++;
+			console.log(`  FAIL ${file.replace(`${repo}/`, "")} stopped early\n       ${error instanceof Error ? error.message : error}`);
+		}
 	}
 } finally {
 	await obs.stop();

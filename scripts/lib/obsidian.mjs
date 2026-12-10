@@ -3,7 +3,7 @@
 //
 //   const obs = await startObsidian({ port: 9333 });
 //   await obs.eval("app.vault.getName()");           // runs in the renderer, returns the JSON-able result
-//   await obs.tab("t2");                            // Settings opens its own window (t2); t1 is the vault
+//   await obs.tab("settings");                      // Settings opens its own window; "vault" goes back to the vault
 //   await obs.screenshot("name");                    // PNG in obs.shots
 //   await obs.stop();                                // kills only the processes this call started
 import { execFile, spawn } from "node:child_process";
@@ -76,8 +76,23 @@ export async function startObsidian(o = {}) {
 		const outer = JSON.parse(stdout.trim());
 		return outer === undefined || outer === null ? undefined : JSON.parse(outer);
 	}
-	/** Obsidian opens Settings in a second window, which agent-browser then follows. `tab("t2")` shows it, `tab("t1")` returns to the vault. */
-	const tab = (id) => cli(["tab", id]);
+	/**
+	 * Obsidian opens Settings in a second window, which agent-browser then follows. agent-browser never reuses a tab id,
+	 * so the second Settings window of a run is not `t2`. Names are therefore resolved to the live window:
+	 * `tab("t1")` or `tab("vault")` is the vault window; `tab("t2")` or `tab("settings")` is the open Settings window
+	 * (it waits a few seconds for it to appear). Any other id is passed through to agent-browser.
+	 */
+	async function tab(id) {
+		if (id === "t1" || id === "vault") return cli(["tab", "t1"]);
+		if (id !== "t2" && id !== "settings") return cli(["tab", id]);
+		for (let i = 0; ; i++) {
+			const { stdout } = await cli(["tab", "list", "--json"]);
+			const settings = JSON.parse(stdout).data.tabs.filter((t) => /^Settings\b/.test(t.title ?? ""));
+			if (settings.length) return cli(["tab", settings.at(-1).tabId]);
+			if (i >= 20) throw new Error("No Settings window is open");
+			await sleep(250);
+		}
+	}
 	async function screenshot(name) {
 		const file = join(shots, `${name}.png`);
 		await cli(["screenshot", file]);

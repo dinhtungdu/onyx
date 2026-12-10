@@ -11,7 +11,9 @@ const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const q = JSON.stringify;
 
-export default async function (obs, t) {
+export default scenario;
+
+async function scenario(obs, t) {
 	let current = "t1";
 	const at = async (tab, js) => {
 		if (current !== tab) {
