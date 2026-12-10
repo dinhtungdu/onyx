@@ -1,0 +1,11 @@
+// Only in test builds (`npm run build -- --test`): hands the e2e script the pi-ai and pi-durable pieces it needs to
+// script a faux model and a test tool from `app.plugins.plugins.onyx.test`. A release build leaves this file out.
+import * as piAi from "@earendil-works/pi-ai";
+import * as piDurable from "@earendil-works/pi-durable";
+import * as piSchema from "@earendil-works/pi-schema";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type OnyxPlugin from "./main.ts";
+
+export function installTestHooks(plugin: OnyxPlugin) {
+	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT };
+}
