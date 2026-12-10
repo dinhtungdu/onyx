@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { project, workTitle, type ChatSource } from "../src/chat/project.ts";
 
 const user = (id: number, text: string) => ({ kind: "entry" as const, entry: { id, kind: "pi.user", model: [{ role: "user", content: text }] } });
-const assistant = (id: number, content: unknown[]) => ({ kind: "entry" as const, entry: { id, kind: "pi.assistant", model: [{ role: "assistant", content }] } });
+const assistant = (id: number, content: any[]) => ({ kind: "entry" as const, entry: { id, kind: "pi.assistant", model: [{ role: "assistant", content }] } });
 const result = (id: number, callId: string, text: string, isError = false) => ({
 	kind: "entry" as const,
 	entry: { id, kind: "pi.tool-result", model: [{ role: "toolResult", toolCallId: callId, isError, content: [{ type: "text", text }] }] },
