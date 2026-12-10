@@ -27,6 +27,9 @@ const options = {
 	platform: "node",
 	format: "cjs",
 	target: "es2022",
+	// Obsidian's renderer cannot `import("node:crypto")` (pi-ai's Codex flow does, at load time). With this off, esbuild turns
+	// `import(x)` into `require(x)`, which works for Node built-ins there.
+	supported: { "dynamic-import": false },
 	external: ["obsidian", "electron", "@codemirror/*", "@lezer/*", ...builtinModules, ...builtinModules.map((m) => `node:${m}`)],
 	// Bare `fetch` and `globalThis.fetch` in the bundle become the Node fetch. Obsidian's own global is untouched.
 	inject: [resolve(root, "src/shims/fetch.ts")],
