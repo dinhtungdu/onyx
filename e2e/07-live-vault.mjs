@@ -1,0 +1,55 @@
+// A live Copilot model uses the vault tools: it creates a note and links it from another note. Same auth rules as
+// 03-live-copilot.mjs: only the `github-copilot` entry of ~/.pi/agent/auth.json, written to the temp ONYX_HOME and
+// deleted afterwards. Skip with ONYX_E2E_LIVE=0.
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export default async function (obs, t) {
+	if (process.env.ONYX_E2E_LIVE === "0") return t.log("skipped (ONYX_E2E_LIVE=0)");
+	let entry;
+	try {
+		entry = JSON.parse(readFileSync(join(homedir(), ".pi/agent/auth.json"), "utf8"))["github-copilot"];
+	} catch {}
+	if (!entry) return t.log("skipped: no github-copilot entry in ~/.pi/agent/auth.json");
+	const file = join(obs.home, "credentials.json");
+	writeFileSync(file, JSON.stringify({ "github-copilot": entry }), { mode: 0o600 });
+	chmodSync(file, 0o600);
+	try {
+		await t.step("a Copilot model creates a note and links it from another note", async () => {
+			const r = await obs.eval(`(async () => {
+			  const p = app.plugins.plugins.onyx, { ctx } = p.test;
+			  await p.models.refresh({ providers: ["github-copilot"] }).catch(() => {});
+			  const avail = await p.models.getAvailable("github-copilot");
+			  const cheap = avail.find((m) => /haiku/i.test(m.id)) ?? avail.find((m) => /mini|flash|nano/i.test(m.id)) ?? avail[0];
+			  if (!cheap) return { error: "no available github-copilot model" };
+			  await p.alfred.setModel({ provider: "github-copilot", modelId: cheap.id });
+			  const ask = "Create a note called Evening wind-down in a new folder called Rituals with three short bullet points for winding down in the evening. Then add a link to it at the end of the Small rituals note.";
+			  const s = await (await p.alfred.send(ask)).wait(ctx);
+			  const view = await p.alfred.conversation.context(ctx);
+			  const calls = view.messages.filter((m) => m.role === "assistant").flatMap((m) => m.content.filter((c) => c.type === "toolCall").map((c) => c.name + " " + JSON.stringify(c.arguments).slice(0, 160)));
+			  const last = view.messages.filter((m) => m.role === "assistant").at(-1);
+			  return { model: cheap.id, status: s.status, calls, answer: last.content.filter((c) => c.type === "text").map((c) => c.text).join("") };
+			})()`);
+			t.check(!r.error, r.error);
+			t.log("model:", r.model);
+			for (const call of r.calls) t.log("tool call:", call);
+			t.log("answer:", JSON.stringify(r.answer));
+			t.check(r.status === "done", `submission ${r.status}`);
+			const where = ["Rituals/Evening wind-down.md", "Evening wind-down.md"].find((p) => existsSync(join(obs.vault, p)));
+			t.check(where, `the note was not created; calls: ${r.calls.join(" | ")}`);
+			const note = join(obs.vault, where);
+			t.log("created:", where);
+			t.log("note:", JSON.stringify(readFileSync(note, "utf8")));
+			const rituals = readFileSync(join(obs.vault, "Small rituals.md"), "utf8");
+			t.check(/\[\[(Rituals\/)?Evening wind-down(\|[^\]]*)?\]\]/.test(rituals), `Small rituals.md has no link to the note:\n${rituals}`);
+			t.log("Small rituals.md ends with:", JSON.stringify(rituals.slice(-120)));
+			t.check(/\[\[(Rituals\/)?Evening wind-down(\|[^\]]*)?\]\]/.test(r.answer), "the chat answer has no [[wiki link]] to the note");
+			await obs.eval(`(async () => { app.workspace.leftSplit.expand(); const f = app.vault.getFileByPath(${JSON.stringify(where)}); await app.workspace.getLeaf("tab").openFile(f); const g = app.vault.getFileByPath("Small rituals.md"); const right = app.workspace.getLeaf("split", "vertical"); await right.openFile(g); const ed = right.view.editor; const end = { line: ed.lastLine(), ch: 0 }; ed.setCursor(end); ed.scrollIntoView({ from: { line: ed.lastLine() - 8, ch: 0 }, to: end }, true); const ex = app.workspace.getLeavesOfType("file-explorer")[0]; if (ex) ex.view.revealInFolder(f); return true; })()`);
+			await new Promise((r) => setTimeout(r, 1000));
+			await obs.screenshot("07-live-vault");
+		});
+	} finally {
+		rmSync(file, { force: true });
+	}
+}

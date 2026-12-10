@@ -231,4 +231,22 @@ export default async function (obs, t) {
 		t.check((await ok("load_skill", { name: "weekly-review" })) === "Skill weekly-review is already active.", "still loaded after reload");
 		t.log("loaded-skills survives disable and enable");
 	});
+
+	await t.step("a loaded skill survives a compaction", async () => {
+		const before = await obs.eval(`(async () => { const p = app.plugins.plugins.onyx, { ctx } = p.test; return (await p.alfred.conversation.context(ctx)).messages.length; })()`);
+		await obs.eval(`(async () => {
+		  const p = app.plugins.plugins.onyx, { piAi, ctx } = p.test;
+		  window.__faux.setResponses([piAi.fauxAssistantMessage([piAi.fauxText("## Summary\\nThe user explored the vault and loaded a skill.")])]);
+		  await p.alfred.conversation.compact(undefined, ctx);
+		  await p.alfred.conversation.waitForIdle(ctx);
+		  return true;
+		})()`);
+		const after = await obs.eval(`(async () => { const p = app.plugins.plugins.onyx, { ctx } = p.test; const v = await p.alfred.conversation.context(ctx); return { n: v.messages.length, kinds: v.entries.map((e) => e.kind) }; })()`);
+		t.check(after.kinds.includes("pi.compaction"), `no compaction happened: ${after.kinds}`);
+		t.check(after.n < before, `the context did not shrink: ${before} -> ${after.n}`);
+		await T("list_files", { path: "Ideas" }, "after compaction");
+		const s = await obs.eval("window.__prompt()");
+		t.check(s["loaded-skills"]?.includes("WEEKLY-REVIEW-SKILL-BODY"), "the loaded skill is gone after compaction");
+		t.log(`context ${before} -> ${after.n} messages; loaded-skills still in the prompt`);
+	});
 }
