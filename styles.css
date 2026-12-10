@@ -1,1 +1,19 @@
 /* Onyx styles. The chat view and settings threads add their rules here. */
+
+/* Provider settings (src/providers) */
+.onyx-providers .onyx-providers-error { color: var(--text-error); margin: 8px 0; user-select: text; }
+.onyx-providers .onyx-providers-error:empty { display: none; }
+.onyx-providers .onyx-providers-footer { margin-top: 12px; }
+.onyx-providers .onyx-providers-model, .onyx-providers .onyx-providers-effort { max-width: 100%; }
+.onyx-providers .onyx-providers-flow,
+.onyx-providers .onyx-providers-confirm { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
+.onyx-providers .onyx-providers-status { font-weight: var(--font-semibold); }
+.onyx-providers .onyx-providers-event { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.onyx-providers .onyx-providers-code { font-family: var(--font-monospace); font-size: var(--font-ui-larger); font-weight: var(--font-bold); letter-spacing: 0.12em; user-select: text; padding: 8px 12px; border-radius: var(--radius-s); background: var(--background-secondary); }
+.onyx-providers .onyx-providers-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.onyx-providers .onyx-providers-prompt { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 0; }
+.onyx-providers .onyx-providers-prompt p { margin: 0; user-select: text; }
+.onyx-providers .onyx-providers-prompt input { width: 100%; }
+.onyx-providers .onyx-providers-option { height: auto; text-align: left; padding: 8px 12px; }
+.onyx-providers .onyx-providers-flow button { align-self: flex-start; }
+.onyx-providers .onyx-providers-prompt button.onyx-providers-option { align-self: stretch; }

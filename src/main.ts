@@ -3,6 +3,7 @@ import { FileCredentialStore } from "./engine/credentials.ts";
 import { AlfredChat } from "./engine/alfred.ts";
 import { alfredDatabasePath } from "./engine/home.ts";
 import { createOnyxModels } from "./engine/models.ts";
+import { OnyxSettingTab } from "./providers/settings-tab.ts";
 import { DEFAULT_SETTINGS, type OnyxSettings } from "./settings.ts";
 
 export default class OnyxPlugin extends Plugin {
@@ -27,7 +28,7 @@ export default class OnyxPlugin extends Plugin {
 			throw error;
 		}
 		// Other threads: register the chat view here (this.registerView(...), this.addRibbonIcon(...)).
-		// Other threads: register the settings tab here (this.addSettingTab(...)).
+		this.addSettingTab(new OnyxSettingTab(this.app, this));
 		await installTestHooks(this);
 	}
 
