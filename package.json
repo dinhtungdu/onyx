@@ -1,0 +1,30 @@
+{
+  "name": "onyx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Onyx: a durable Alfred agent chat for Obsidian",
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "dev": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.9.0",
+    "@earendil-works/pi-ai": "1.9.0",
+    "@earendil-works/pi-durable": "1.9.0",
+    "@earendil-works/pi-schema": "1.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "obsidian": "1.16.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
