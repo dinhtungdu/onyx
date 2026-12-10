@@ -19,3 +19,57 @@
 .onyx-providers .onyx-providers-option { height: auto; text-align: left; padding: 8px 12px; }
 .onyx-providers .onyx-providers-flow button { align-self: flex-start; }
 .onyx-providers .onyx-providers-prompt button.onyx-providers-option { align-self: stretch; }
+
+/* Alfred chat view (src/chat) */
+.onyx-chat { display: flex; flex-direction: column; padding: 0; position: relative; }
+.onyx-chat .onyx-chat-scroll { flex: 1; overflow-y: auto; padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 12px; user-select: text; }
+.onyx-chat .onyx-chat-turns { display: flex; flex-direction: column; gap: 16px; }
+.onyx-chat .onyx-chat-turn { display: flex; flex-direction: column; gap: 8px; }
+.onyx-chat .onyx-chat-earlier { align-self: center; }
+.onyx-chat .onyx-chat-user { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: var(--radius-l); background: var(--interactive-accent); color: var(--text-on-accent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-work { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.onyx-chat .onyx-chat-work-head, .onyx-chat .onyx-chat-tool-head { display: flex; align-items: center; gap: 6px; width: 100%; height: auto; padding: 6px 8px; justify-content: flex-start; text-align: left; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-small); }
+.onyx-chat .onyx-chat-chevron { display: inline-flex; transition: transform 0.1s; }
+.onyx-chat .onyx-chat-chevron svg { width: 14px; height: 14px; }
+.onyx-chat .onyx-chat-work.is-open > .onyx-chat-work-head .onyx-chat-chevron,
+.onyx-chat .onyx-chat-tool.is-open > .onyx-chat-tool-head .onyx-chat-chevron { transform: rotate(90deg); }
+.onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title { color: var(--text-normal); }
+.onyx-chat .onyx-chat-work-body { display: none; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.onyx-chat .onyx-chat-work.is-open > .onyx-chat-work-body { display: flex; }
+.onyx-chat .onyx-chat-note { font-size: var(--font-ui-small); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-note.is-thinking { font-style: italic; }
+.onyx-chat .onyx-chat-tool { border-radius: var(--radius-s); background: var(--background-primary); border: 1px solid var(--background-modifier-border); }
+.onyx-chat .onyx-chat-tool-name { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-normal); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onyx-chat .onyx-chat-status { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.onyx-chat .onyx-chat-status.is-done { color: var(--text-success); }
+.onyx-chat .onyx-chat-status.is-failed { color: var(--text-error); }
+.onyx-chat .onyx-chat-status.is-interrupted { color: var(--text-warning); }
+.onyx-chat .onyx-chat-status.is-running, .onyx-chat .onyx-chat-status.is-pending { color: var(--text-accent); }
+.onyx-chat .onyx-chat-tool-body { display: none; padding: 0 8px 8px; }
+.onyx-chat .onyx-chat-tool.is-open > .onyx-chat-tool-body { display: block; }
+.onyx-chat .onyx-chat-label { font-size: var(--font-ui-smaller); color: var(--text-faint); margin: 4px 0 2px; }
+.onyx-chat .onyx-chat-pre { margin: 0; padding: 6px 8px; max-height: 200px; overflow: auto; font-size: var(--font-ui-smaller); background: var(--background-secondary); border-radius: var(--radius-s); white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-answer.is-empty { display: none; }
+.onyx-chat .onyx-chat-answer > :first-child { margin-top: 0; }
+.onyx-chat .onyx-chat-answer > :last-child { margin-bottom: 0; }
+.onyx-chat .onyx-chat-queue { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.onyx-chat .onyx-chat-queued { max-width: 85%; padding: 6px 12px; border-radius: var(--radius-l); border: 1px dashed var(--background-modifier-border-hover); color: var(--text-muted); }
+.onyx-chat .onyx-chat-queued-label { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.onyx-chat .onyx-chat-queued-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-notice { display: flex; align-items: flex-start; gap: 6px; color: var(--text-warning); font-size: var(--font-ui-small); }
+.onyx-chat .onyx-chat-notice-icon svg { width: 16px; height: 16px; }
+.onyx-chat .onyx-chat-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-empty { margin: auto; text-align: center; padding: 24px 12px; }
+.onyx-chat .onyx-chat-empty-title { font-size: var(--font-ui-larger); font-weight: var(--font-semibold); }
+.onyx-chat .onyx-chat-empty-sub { color: var(--text-muted); margin-top: 4px; }
+.onyx-chat .onyx-chat-connect { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.onyx-chat .onyx-chat-connect-text { color: var(--text-muted); }
+.onyx-chat .onyx-chat-to-latest { position: absolute; right: 16px; bottom: 76px; display: flex; border-radius: 50%; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-s); }
+.onyx-chat .onyx-chat-composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--background-modifier-border); }
+.onyx-chat .onyx-chat-input { flex: 1; min-width: 0; resize: none; max-height: 160px; line-height: 1.4; padding: 6px 10px; }
+.onyx-chat .onyx-chat-send { width: 32px; height: 32px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--interactive-accent); color: var(--text-on-accent); }
+.onyx-chat .onyx-chat-send:disabled { opacity: 0.4; }
+.onyx-chat .onyx-chat-send.is-stop { background: var(--background-modifier-error); }
+.onyx-chat-picker .onyx-chat-pick { display: flex; align-items: center; gap: 8px; }
+.onyx-chat-picker .onyx-chat-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onyx-chat-picker .onyx-chat-pick-provider { color: var(--text-faint); font-size: var(--font-ui-smaller); }

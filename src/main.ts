@@ -1,5 +1,6 @@
 import { Notice, Plugin } from "obsidian";
 import { FileCredentialStore } from "./engine/credentials.ts";
+import { registerChat } from "./chat/index.ts";
 import { AlfredChat } from "./engine/alfred.ts";
 import { createExtensions } from "./engine/extensions.ts";
 import { alfredDatabasePath } from "./engine/home.ts";
@@ -29,7 +30,7 @@ export default class OnyxPlugin extends Plugin {
 			new Notice(`Onyx could not open its chat database: ${error instanceof Error ? error.message : error}`);
 			throw error;
 		}
-		// Other threads: register the chat view here (this.registerView(...), this.addRibbonIcon(...)).
+		registerChat(this);
 		this.addSettingTab(new OnyxSettingTab(this.app, this));
 		await installTestHooks(this);
 	}
