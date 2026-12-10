@@ -42,7 +42,7 @@ An Obsidian plugin (desktop only) that gives a vault one durable "Alfred" agent 
   - `retry()`: continues after a `runFailure`, no new message; `undefined` when nothing failed.
   - `setModel(ref, effort?)`, `deleteHistory()` (abort, close, delete `.sqlite`, `-wal`, `-shm`, reopen), `close()`.
   - `registry`: where extensions are installed.
-- `src/engine/extensions.ts`: the one `extensions` array. The vault tools thread appends its extension here (tools, `section(...)` prompt sections).
+- `src/engine/extensions.ts`: `createExtensions(app)` returns the extensions Alfred starts with; `main.ts` passes them to `AlfredChat.open({ extensions })`. Add new extensions there. The vault tools live in `src/engine/tools/` (`vault.ts`: list_files, search, read, write, edit, delete_note and the `current-date` and `vault-conventions` sections; `skills.ts`: the `skills` and `loaded-skills` sections and `load_skill`; `paths.ts` and `edits.ts`: the pure path and edit rules). Scenarios: `e2e/05-vault-tools.mjs`, `e2e/07-live-vault.mjs`.
 - `src/settings.ts`: `defaultModel` and `defaultEffort`. The default applies to new chats only: `AlfredChat` reads it when it opens a root conversation or when a chat with no model gets its first message.
 - Alfred's instructions are `ALFRED_INSTRUCTIONS` in `alfred.ts`.
 
