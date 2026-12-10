@@ -1,7 +1,7 @@
 // Provider status and the credential operations (sign in, save a key, disconnect). One runs at a time, as in Markup,
 // so two refreshes of one rotating token never overlap. A failed access check is never a logout: the old state stays
 // and the error is returned for the UI to show.
-import type { CredentialStore, Models } from "@earendil-works/pi-ai";
+import type { CredentialStore, LoginOptions, Models } from "@earendil-works/pi-ai";
 import { errorMessage, type LoginSession } from "./login-session.ts";
 
 export const BUSY_MESSAGE = "Another provider operation is running.";
@@ -30,6 +30,7 @@ export class ProviderManager {
 		private readonly models: Models,
 		private readonly credentials: CredentialStore,
 		private readonly hooks: ProviderHooks,
+		private readonly loginOptions?: LoginOptions,
 	) {}
 
 	/** Reads what is connected again. Returns an error message when a check failed; the old state of that provider stays. */
@@ -61,7 +62,7 @@ export class ProviderManager {
 
 	/** Browser or device sign-in, or an API key when `type` is "api_key". Returns an error to show, if any. */
 	signIn(session: LoginSession, providerId: string, type: "oauth" | "api_key", apiKey?: string): Promise<string | undefined> {
-		return this.operate(() => session.run(this.models, providerId, type, apiKey));
+		return this.operate(() => session.run(this.models, providerId, type, apiKey, this.loginOptions));
 	}
 
 	/** Removes the stored credential. Other providers and chat history stay as they are. */

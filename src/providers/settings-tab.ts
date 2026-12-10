@@ -5,6 +5,7 @@ import { PluginSettingTab, Setting, type App } from "obsidian";
 import { join } from "node:path";
 import { onyxHome } from "../engine/home.ts";
 import type OnyxPlugin from "../main.ts";
+import { deviceId } from "./device-id.ts";
 import { ProviderManager } from "./manager.ts";
 import { renderModelSettings } from "./model-settings.ts";
 import { ProviderDetail, statusLabel } from "./provider-detail.ts";
@@ -19,10 +20,12 @@ export class OnyxSettingTab extends PluginSettingTab {
 
 	constructor(app: App, private readonly plugin: OnyxPlugin) {
 		super(app, plugin);
-		this.manager = new ProviderManager(plugin.models, plugin.credentials, {
-			changed: () => app.workspace.trigger("onyx:providers-changed"),
-			busy: () => this.detail?.render(),
-		});
+		this.manager = new ProviderManager(
+			plugin.models,
+			plugin.credentials,
+			{ changed: () => app.workspace.trigger("onyx:providers-changed"), busy: () => this.detail?.render() },
+			{ agentName: "Onyx", getDeviceId: () => deviceId() },
+		);
 	}
 
 	display(): void {

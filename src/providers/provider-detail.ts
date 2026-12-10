@@ -75,7 +75,7 @@ export class ProviderDetail {
 
 		const oauth = provider.auth.oauth;
 		if (oauth) {
-			new Setting(el).setName(oauth.name).setHeading();
+			new Setting(el).setName(oauth.name === provider.name ? "Sign in" : oauth.name).setHeading();
 			if (session.running) {
 				this.renderRunning(refocus);
 			} else {
@@ -137,11 +137,15 @@ export class ProviderDetail {
 		const { session } = this;
 		const flow = this.el.createDiv({ cls: "onyx-providers-flow" });
 		const question = session.question;
+		// A pasted code is only a way around the browser, so that prompt does not turn the status into "input needed".
+		const blocking = question !== undefined && !(question.prompt.type === "manual_code" && session.browserOpened);
+		// A shown device code or sign-in page means the flow now waits for the user, not for the network.
+		const waiting = session.browserOpened || session.events.some((e) => e.type === "device_code" || e.type === "auth_url");
 		flow.createDiv({
 			cls: "onyx-providers-status",
-			text: question ? "Your input is needed." : session.browserOpened ? "Waiting for sign-in…" : "Connecting…",
+			text: blocking ? "Your input is needed." : waiting ? "Waiting for sign-in…" : "Connecting…",
 		});
-		if (session.browserOpened && !question) {
+		if (waiting && !blocking && !session.events.some((e) => e.type === "auth_url" && e.instructions)) {
 			flow.createDiv({ cls: "setting-item-description", text: "Complete sign-in in your browser, then return to Obsidian." });
 		}
 		for (const event of session.events) this.renderEvent(flow, event);

@@ -1,7 +1,7 @@
 // One sign-in or API-key login, seen from the settings UI. It answers pi-ai's `AuthInteraction`: it keeps the pending
 // question, the events (auth URL, device code, progress) and the error, and tells the UI when any of them change.
 // It knows nothing about Obsidian, so unit tests can drive it with a fake `Models`.
-import type { AuthEvent, AuthInteraction, AuthPrompt, AuthType, Models } from "@earendil-works/pi-ai";
+import type { AuthEvent, AuthInteraction, AuthPrompt, AuthType, LoginOptions, Models } from "@earendil-works/pi-ai";
 
 export interface Question {
 	readonly id: number;
@@ -35,7 +35,7 @@ export class LoginSession {
 	 * Runs `models.login`. Resolves `true` when a credential was saved, `false` when the user cancelled or it failed
 	 * (`error` says why). `secret` answers the first secret prompt, so the API key field needs no second step.
 	 */
-	async run(models: Models, providerId: string, type: AuthType, secret?: string): Promise<boolean> {
+	async run(models: Models, providerId: string, type: AuthType, secret?: string, options?: LoginOptions): Promise<boolean> {
 		if (this.running) return false;
 		const controller = new AbortController();
 		this.controller = controller;
@@ -63,7 +63,7 @@ export class LoginSession {
 		};
 		this.deps.onChange();
 		try {
-			await models.login(providerId, type, interaction);
+			await models.login(providerId, type, interaction, options);
 			this.error = undefined;
 			return true;
 		} catch (error) {
