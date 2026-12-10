@@ -1,6 +1,7 @@
 import { Notice, Plugin } from "obsidian";
 import { FileCredentialStore } from "./engine/credentials.ts";
 import { AlfredChat } from "./engine/alfred.ts";
+import { createExtensions } from "./engine/extensions.ts";
 import { alfredDatabasePath } from "./engine/home.ts";
 import { createOnyxModels } from "./engine/models.ts";
 import { OnyxSettingTab } from "./providers/settings-tab.ts";
@@ -21,6 +22,7 @@ export default class OnyxPlugin extends Plugin {
 				databasePath: alfredDatabasePath(this.vaultBasePath()),
 				models: this.models,
 				defaults: () => ({ model: this.settings.defaultModel, effort: this.settings.defaultEffort }),
+				extensions: createExtensions(this.app),
 				onReport: (report) => console.error("[onyx]", report),
 			});
 		} catch (error) {

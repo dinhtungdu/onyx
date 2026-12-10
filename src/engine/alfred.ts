@@ -6,6 +6,7 @@ import {
 	Harness,
 	LiveDoc,
 	type Conversation,
+	type Extension,
 	type HarnessOptions,
 	type ModelRef,
 	type Registry,
@@ -14,7 +15,6 @@ import {
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
-import { extensions } from "./extensions.ts";
 
 const ctx = BACKGROUND_CONTEXT;
 
@@ -29,6 +29,8 @@ export interface AlfredOptions {
 	models: Models;
 	/** What a new chat starts with. Read on demand, so a settings change applies to the next new chat. */
 	defaults: () => { model?: ModelRef; effort?: ModelThinkingLevel };
+	/** Tools and prompt sections Alfred starts with. Tests install more with `registry.install`. */
+	extensions?: readonly Extension[];
 	onReport?: HarnessOptions["onReport"];
 }
 
@@ -36,7 +38,7 @@ export interface AlfredOptions {
 const closing: Map<string, Promise<void>> = ((globalThis as any)[Symbol.for("onyx.closing")] ??= new Map());
 
 export class AlfredChat {
-	/** Extensions Alfred runs with. Starts with `extensions.ts`; tests install more. */
+	/** Extensions Alfred runs with. Starts with `options.extensions`; tests install more. */
 	readonly registry: Registry;
 	private harness!: Harness;
 	private conv!: Conversation;
@@ -44,7 +46,7 @@ export class AlfredChat {
 
 	private constructor(private readonly options: AlfredOptions) {
 		this.registry = createRegistry();
-		for (const extension of extensions) this.registry.install(extension);
+		for (const extension of options.extensions ?? []) this.registry.install(extension);
 	}
 
 	static async open(options: AlfredOptions): Promise<AlfredChat> {
