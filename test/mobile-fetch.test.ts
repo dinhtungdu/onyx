@@ -5,11 +5,42 @@ beforeEach(forgetBlockedRoutes);
 
 const ok = (text: string) => new Response(text);
 
+// Test hosts that are on the allow-list. `api.z.test` is not.
+const ROUTES = ["api.a.test/", "api.b.test/", "api.c.test/", "api.d.test/", "api.e.test/", "api.g.test/"];
+
 function setup(web: typeof fetch) {
 	const viaRequestUrl: string[] = [];
-	const fetch = createMobileFetch(web, async (input) => (viaRequestUrl.push(String(input)), ok("whole")));
+	const fetch = createMobileFetch(web, async (input) => (viaRequestUrl.push(String(input)), ok("whole")), ROUTES);
 	return { fetch, viaRequestUrl };
 }
+
+test("a route that is not on the allow-list goes straight to requestUrl, with no fetch attempt", async () => {
+	let tried = false;
+	const { fetch, viaRequestUrl } = setup(async () => ((tried = true), ok("web")));
+	expect(await (await fetch("https://api.z.test/v1", { method: "POST", body: "{}" })).text()).toBe("whole");
+	expect(tried).toBe(false);
+	expect(viaRequestUrl).toEqual(["https://api.z.test/v1"]);
+});
+
+test("the real list: Anthropic and Copilot /chat/completions use fetch; OpenAI, ChatGPT and Copilot /v1/messages and /responses do not", async () => {
+	const web: string[] = [];
+	const whole: string[] = [];
+	const fetch = createMobileFetch(
+		async (input) => (web.push(String(input)), ok("web")),
+		async (input) => (whole.push(String(input)), ok("whole")),
+	);
+	const urls = [
+		"https://api.anthropic.com/v1/messages",
+		"https://api.individual.githubcopilot.com/chat/completions",
+		"https://api.openai.com/v1/responses",
+		"https://chatgpt.com/backend-api/codex/responses",
+		"https://api.individual.githubcopilot.com/v1/messages",
+		"https://api.individual.githubcopilot.com/responses",
+	];
+	for (const url of urls) await fetch(url, { method: "POST", body: "{}" });
+	expect(web).toEqual(urls.slice(0, 2));
+	expect(whole).toEqual(urls.slice(2));
+});
 
 test("a request the WebView fetch answers never touches requestUrl", async () => {
 	const { fetch, viaRequestUrl } = setup(async () => new Response("web", { status: 401 }));
@@ -82,6 +113,7 @@ test("a Request input is cloned, so the body is still there for the fallback", a
 			throw new TypeError("Failed to fetch");
 		},
 		async (input) => ((seenBody = await (input as Request).text()), ok("whole")),
+		["api.f.test/"],
 	);
 	await fetch(new Request("https://api.f.test/v1", { method: "POST", body: "payload" }));
 	expect(seenBody).toBe("payload");

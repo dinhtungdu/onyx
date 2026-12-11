@@ -10,8 +10,9 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import * as webSearch from "./engine/tools/web-search.ts";
 import * as webTools from "./engine/tools/web.ts";
 import { platformFetch } from "./fetch.ts";
+import { STREAMING_ROUTES } from "./mobile-fetch.ts";
 import type OnyxPlugin from "./main.ts";
 
 export function installTestHooks(plugin: OnyxPlugin) {
-	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT, webSearch, webTools, requireNode: (name: string) => require(name), platformFetch };
+	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT, webSearch, webTools, requireNode: (name: string) => require(name), platformFetch, streamingRoutes: STREAMING_ROUTES };
 }

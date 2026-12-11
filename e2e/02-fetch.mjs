@@ -1,6 +1,6 @@
 // The platform fetch inside Obsidian: Obsidian's own fetch is CORS-blocked, the plugin's reaches the provider.
-// Desktop: Node fetch. Mobile mode: the WebView fetch first, `requestUrl` for hosts that refuse it. Two local servers stand
-// in for providers: one answers CORS preflights (like Anthropic and Copilot), one does not (like chatgpt.com).
+// Desktop: Node fetch. Mobile mode: the WebView fetch for routes on the allow-list in src/mobile-fetch.ts, `requestUrl` for
+// every other route. Local servers stand in for providers; a scenario puts a server on the allow-list with `allow(server)`.
 import http from "node:http";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,6 +39,13 @@ async function startServer(cors) {
 	return { ...state, state, base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => (server.closeAllConnections(), server.close(r))) };
 }
 
+/** Adds the server to the Android allow-list (a test build exposes it). Returns what to call to take it off again. */
+async function allow(obs, server) {
+	const route = server.base.replace("http://", "") + "/";
+	await obs.eval(`(app.plugins.getPlugin('onyx-agent').test.streamingRoutes.push(${JSON.stringify(route)}), true)`);
+	return () => obs.eval(`(() => { const r = app.plugins.getPlugin('onyx-agent').test.streamingRoutes; r.splice(r.indexOf(${JSON.stringify(route)}), 1); return true; })()`);
+}
+
 /** Runs in the renderer: POST like a provider SDK does (non-simple: Authorization and JSON), return when chunks arrived. */
 const readChunks = (url, stopAfter) => `(async () => {
   const p = app.plugins.getPlugin('onyx-agent'), ac = new AbortController(), t0 = performance.now(), times = [];
@@ -59,6 +66,7 @@ const readChunks = (url, stopAfter) => `(async () => {
 export default async function (obs, t) {
 	await t.step("a CORS-enabled SSE server streams through the plugin's fetch, spread over time", async () => {
 		const server = await startServer(true);
+		const disallow = await allow(obs, server);
 		try {
 			const r = await obs.eval(readChunks(`${server.base}/stream`, 99));
 			t.log(`chunks arrived at ms: ${r.times.join(", ")}; server saw: ${server.seen.join(" | ")}`);
@@ -66,38 +74,56 @@ export default async function (obs, t) {
 			t.check(r.times.at(-1) - r.times[0] > 800, "the chunks all arrived together, so the answer was not streamed");
 			t.check(server.seen.filter((s) => s.startsWith("POST")).length === 1, `the request must reach the server once: ${server.seen}`);
 		} finally {
+			await disallow();
 			await server.close();
 		}
 	});
 	await t.step("abort on the fetch path stops the request: the server sees the connection close", async () => {
 		const server = await startServer(true);
+		const disallow = await allow(obs, server);
 		try {
 			const r = await obs.eval(readChunks(`${server.base}/endless`, 3));
 			t.check(r.error === "AbortError", `expected the read to reject with AbortError, got ${JSON.stringify(r)}`);
 			for (let i = 0; i < 20 && !server.state.closedStreams; i++) await sleep(100);
 			t.check(server.state.closedStreams === 1, "the server's connection stayed open after the abort");
 		} finally {
+			await disallow();
 			await server.close();
 		}
 	});
-	if (obs.mobile)
-		await t.step("mobile mode: a server that refuses CORS gets the request once through requestUrl, and the route is remembered", async () => {
-			const server = await startServer(false);
+	if (obs.mobile) {
+		const post = (server, path) => obs.eval(`(async () => { const p = app.plugins.getPlugin('onyx-agent'); const r = await p.test.platformFetch(${JSON.stringify(`${server.base}${path}`)}, { method: "POST", headers: { authorization: "Bearer fake", "content-type": "application/json" }, body: '{"a":1}' }); return { status: r.status, body: await r.text() }; })()`);
+		const count = (server, method) => server.seen.filter((s) => s.startsWith(method)).length;
+		await t.step("mobile mode: a route that is not on the allow-list goes straight to requestUrl: one POST, no preflight, never twice", async () => {
+			const server = await startServer(true); // it would even allow CORS, but nobody checked its route
 			try {
-				const call = () => obs.eval(`(async () => { const p = app.plugins.getPlugin('onyx-agent'); const r = await p.test.platformFetch(${JSON.stringify(`${server.base}/json`)}, { method: "POST", headers: { authorization: "Bearer fake", "content-type": "application/json" }, body: '{"a":1}' }); return { status: r.status, body: await r.text() }; })()`);
-				const first = await call();
-				t.check(first.status === 200 && first.body === '{"ok":true}', `the fallback did not answer: ${JSON.stringify(first)}`);
-				t.log("server saw after the first call:", server.seen.join(" | "));
-				t.check(server.seen.filter((s) => s.startsWith("POST")).length === 1, `the real request must reach the server once, saw ${server.seen}`);
-				t.check(server.seen.some((s) => s.startsWith("OPTIONS")), "expected the failed preflight of the first try");
-				const optionsBefore = server.seen.filter((s) => s.startsWith("OPTIONS")).length;
-				await call();
-				t.check(server.seen.filter((s) => s.startsWith("OPTIONS")).length === optionsBefore, "the second call tried fetch again instead of remembering the route");
-				t.check(server.seen.filter((s) => s.startsWith("POST")).length === 2, "the second call did not reach the server");
+				const r = await post(server, "/json");
+				t.check(r.status === 200 && r.body === '{"ok":true}', `unexpected: ${JSON.stringify(r)}`);
+				t.log("server saw:", server.seen.join(" | "));
+				t.check(server.seen.join() === "POST /json", `expected exactly one POST and no preflight, saw ${server.seen}`);
 			} finally {
 				await server.close();
 			}
 		});
+		await t.step("mobile mode: a listed route that starts refusing the preflight falls back once, and is remembered", async () => {
+			const server = await startServer(false);
+			const disallow = await allow(obs, server);
+			try {
+				const first = await post(server, "/json");
+				t.check(first.status === 200 && first.body === '{"ok":true}', `the fallback did not answer: ${JSON.stringify(first)}`);
+				t.log("server saw after the first call:", server.seen.join(" | "));
+				t.check(count(server, "POST") === 1, `the real request must reach the server once, saw ${server.seen}`);
+				t.check(count(server, "OPTIONS") >= 1, "expected the failed preflight of the first try");
+				const optionsBefore = count(server, "OPTIONS");
+				await post(server, "/json");
+				t.check(count(server, "OPTIONS") === optionsBefore, "the second call tried fetch again instead of remembering the route");
+				t.check(count(server, "POST") === 2, "the second call did not reach the server");
+			} finally {
+				await disallow();
+				await server.close();
+			}
+		});
+	}
 	await t.step("Obsidian's own fetch fails on CORS for api.openai.com (why the swap exists)", async () => {
 		const r = await obs.eval(`fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer sk-fake", "content-type": "application/json" }, body: "{}" }).then((r) => "status " + r.status, (e) => "error " + e.message)`);
 		t.log("global fetch:", r);
