@@ -147,7 +147,7 @@ export default async function (obs, t) {
 	await t.step("finished: work collapsed and titled, markdown answer with wiki links, a click opens the note", async () => {
 		const r = await dom(`({ title: root.querySelector(".onyx-chat-work-title").textContent, open: root.querySelector(".onyx-chat-work").classList.contains("is-open"),
 		  links: [...root.querySelectorAll(".onyx-chat-answer a.internal-link")].map((a) => a.textContent), items: root.querySelectorAll(".onyx-chat-answer li").length,
-		  strong: root.querySelector(".onyx-chat-answer strong")?.textContent, status: [...root.querySelectorAll(".onyx-chat-status")].map((s) => s.textContent), user: root.querySelector(".onyx-chat-user").textContent })`);
+		  strong: root.querySelector(".onyx-chat-answer strong")?.textContent, status: [...root.querySelectorAll(".onyx-chat-status")].map((s) => s.textContent), user: root.querySelector(".onyx-chat-user-text").textContent })`);
 		t.check(r.title === "Work · 1 tool" && !r.open, `work: ${JSON.stringify(r)}`);
 		t.check(r.links.join() === "Welcome to Markup,Small rituals" && r.items === 2 && r.strong === "echoed onyx", `answer: ${JSON.stringify(r)}`);
 		t.check(r.status.join() === "Done" && r.user === "Summarize my welcome note", JSON.stringify(r));

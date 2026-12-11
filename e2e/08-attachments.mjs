@@ -57,6 +57,8 @@ export default async function (obs, t) {
 	const run = (js) => obs.eval(`(async () => { ${js} return true; })()`);
 
 	await t.step("set up: a faux provider with a model that reads images and one that does not; open Onyx", async () => {
+		// Earlier scenarios leave notes open, and the open note shows as a chip. Start with none.
+		await obs.eval(`(() => { app.workspace.detachLeavesOfType("markdown"); return true; })()`);
 		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await waitFor(`root && root.querySelector(".onyx-chat-input")`, "the chat view");
 		await sleep(600);
