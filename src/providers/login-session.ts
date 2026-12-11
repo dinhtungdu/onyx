@@ -29,7 +29,14 @@ export class LoginSession {
 	private controller?: AbortController;
 	private nextId = 1;
 
-	constructor(private readonly deps: { openExternal(url: string): Promise<unknown> | void; onChange(): void }) {}
+	constructor(
+		private readonly deps: {
+			openExternal(url: string): Promise<unknown> | void;
+			onChange(): void;
+			/** Answers a prompt for the user, or returns undefined to show it. */
+			autoAnswer?(providerId: string, prompt: AuthPrompt): string | undefined;
+		},
+	) {}
 
 	/**
 	 * Runs `models.login`. Resolves `true` when a credential was saved, `false` when the user cancelled or it failed
@@ -48,6 +55,8 @@ export class LoginSession {
 		const interaction: AuthInteraction = {
 			signal: controller.signal,
 			prompt: (prompt) => {
+				const auto = this.deps.autoAnswer?.(providerId, prompt);
+				if (auto !== undefined) return Promise.resolve(auto);
 				if (secretPending && prompt.type === "secret") {
 					secretPending = false;
 					return Promise.resolve(secret as string);

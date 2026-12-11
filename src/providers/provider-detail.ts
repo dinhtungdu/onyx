@@ -5,6 +5,7 @@ import { Setting } from "obsidian";
 import { isMobile } from "../platform.ts";
 import { LoginSession, type Question } from "./login-session.ts";
 import type { ProviderManager } from "./manager.ts";
+import { autoAnswer, oauthFor } from "./sign-in-ways.ts";
 
 /** Electron's `shell` on desktop, read on each call so a test can replace `openExternal`. Android has no Electron. */
 function openExternal(url: string): Promise<void> {
@@ -37,7 +38,7 @@ export class ProviderDetail {
 		private readonly manager: ProviderManager,
 		private readonly goBack: () => void,
 	) {
-		this.session = new LoginSession({ openExternal, onChange: () => this.render() });
+		this.session = new LoginSession({ openExternal, autoAnswer, onChange: () => this.render() });
 	}
 
 	/** Cancels a running sign-in. Call when leaving the page. */
@@ -78,7 +79,7 @@ export class ProviderDetail {
 			if (this.confirming && status.stored) this.renderConfirm();
 		}
 
-		const oauth = provider.auth.oauth;
+		const oauth = oauthFor(provider);
 		if (oauth) {
 			new Setting(el).setName(oauth.name === provider.name ? "Sign in" : oauth.name).setHeading();
 			if (session.running) {

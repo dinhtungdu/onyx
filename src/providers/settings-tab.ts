@@ -7,6 +7,7 @@ import { deviceId } from "./device-id.ts";
 import { ProviderManager } from "./manager.ts";
 import { renderModelSettings } from "./model-settings.ts";
 import { ProviderDetail, statusLabel } from "./provider-detail.ts";
+import { oauthFor } from "./sign-in-ways.ts";
 
 export class OnyxSettingTab extends PluginSettingTab {
 	private readonly manager: ProviderManager;
@@ -95,7 +96,8 @@ export class OnyxSettingTab extends PluginSettingTab {
 
 	/** What a not configured provider accepts, like Markup: "Subscription sign-in · API key". */
 	private methods(provider: Provider): string {
-		const { oauth, apiKey } = provider.auth;
+		const oauth = oauthFor(provider);
+		const { apiKey } = provider.auth;
 		const methods: string[] = [];
 		if (oauth) methods.push(oauth.isSubscription ? "Subscription sign-in" : "Sign-in");
 		if (apiKey?.login) methods.push("API key");

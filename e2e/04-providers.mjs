@@ -1,9 +1,13 @@
 // The Onyx settings tab in real Obsidian: provider list and search, API key save and disconnect, the Copilot domain and
-// device-code steps, the Anthropic and Codex loopback ports, and the default model. No real sign-in ever completes:
-// each flow is cancelled before it can exchange a code, and `shell.openExternal` is replaced to record URLs.
-// Settings open in a second window: `t1` is the vault (plugin state), `t2` is the settings window (the page).
+// device-code steps, the Anthropic and Codex sign-in ways, and the default model. No real sign-in ever completes: each
+// flow is cancelled before it can exchange a code, and the call that opens a page (`shell.openExternal` on desktop,
+// `window.open` in mobile mode) is replaced to record URLs.
+// Desktop: Settings open in a second window; `t1` is the vault (plugin state), `t2` is the settings window (the page).
+// Mobile mode (ONYX_E2E_MOBILE=1): one window, and the loopback ways are absent: Anthropic goes straight to copy-code,
+// Codex to its device code, and ChatGPT and OpenRouter offer only an API key.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import net from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -52,8 +56,13 @@ async function scenario(obs, t) {
 		ui(`(() => { const i = document.querySelector(${q(selector)}); i.focus(); i.value = ${q(value)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
 	const opened = () => main("window.__opened.slice()");
 	const credentials = async () => (await main(`app.loadLocalStorage("onyx-credentials")`)) ?? {};
+	// The harness and Obsidian run on the same machine, so a port Obsidian listens on answers here.
 	const connect = (port) =>
-		main(`new Promise((resolve) => { const s = require("node:net").connect(${port}, "127.0.0.1"); s.once("connect", () => { s.destroy(); resolve(true); }); s.once("error", () => resolve(false)); })`);
+		new Promise((resolve) => {
+			const s = net.connect(port, "127.0.0.1");
+			s.once("connect", () => (s.destroy(), resolve(true)));
+			s.once("error", () => resolve(false));
+		});
 	const portOf = (url) => Number(new URL(new URL(url).searchParams.get("redirect_uri")).port);
 	const openProvider = async (id) => {
 		if (!(await ui(`!!document.querySelector("[data-provider]")`))) await backToList();
@@ -65,11 +74,22 @@ async function scenario(obs, t) {
 		await waitFor(ui, `!!document.querySelector("[data-provider]") && !document.body.innerText.includes("Loading providers")`, "provider list");
 	};
 
+	const mobile = obs.mobile;
+	const noOAuth = async (id) => {
+		await openProvider(id);
+		const heading = await page();
+		t.check(!(await ui(`!!document.querySelector(".onyx-providers button.mod-cta")`)) && !/Sign in|Sign In/.test(heading), `${id} offers a sign-in: ${heading}`);
+		t.check(await ui(`!!document.querySelector('.onyx-providers input[type="password"]')`), `${id} has no API key field`);
+		await shot(`${id}-api-key-only`);
+		await backToList();
+	};
+
 	await t.step("open the Onyx settings tab and list providers from plugin.models", async () => {
+		if (mobile) await viewport(390, 844).catch((e) => t.log("viewport:", e.message)); // a phone-size window for every shot
 		await main(`(() => {
 			window.__opened = [];
 			window.__changed = 0;
-			require("electron").shell.openExternal = async (url) => { window.__opened.push(url); };
+			${mobile ? `window.open = (url) => { window.__opened.push(url); return null; };` : `require("electron").shell.openExternal = async (url) => { window.__opened.push(url); };`}
 			app.workspace.on("onyx:providers-changed", () => window.__changed++);
 			app.setting.open();
 			app.setting.openTabById("onyx");
@@ -84,6 +104,10 @@ async function scenario(obs, t) {
 		t.check(body.includes("Connected") && body.includes("Not configured"), "groups missing");
 		t.check((await rowDesc("anthropic")) === "Subscription sign-in · API key", `anthropic subtitle: ${await rowDesc("anthropic")}`);
 		t.check((await rowDesc("groq")) === "API key", `groq subtitle: ${await rowDesc("groq")}`);
+		for (const id of ["openai", "openrouter"]) {
+			const sub = await rowDesc(id);
+			t.check(mobile ? sub === "API key" : /sign-in · API key$/i.test(sub), `${id} subtitle: ${sub}`);
+		}
 		t.check((await rowDesc("github-copilot")) === "Subscription sign-in · API key", `copilot subtitle: ${await rowDesc("github-copilot")}`);
 		t.log(`${n} providers; anthropic: "${await rowDesc("anthropic")}", groq: "${await rowDesc("groq")}"`);
 		await shot("01-provider-list");
@@ -167,7 +191,7 @@ async function scenario(obs, t) {
 		await viewport(390, 844).catch((e) => t.log("viewport:", e.message));
 		await sleep(500);
 		await shot("10-copilot-device-code-phone");
-		await viewport(1280, 800).catch(() => {});
+		if (!mobile) await viewport(1280, 800).catch(() => {});
 		await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
 		await waitFor(ui, `!document.querySelector(".onyx-providers-flow") && !!document.querySelector(".onyx-providers button.mod-cta")`, "the sign-in button back");
 		t.check(!(await page()).includes("cancelled"), "cancel showed an error");
@@ -176,10 +200,27 @@ async function scenario(obs, t) {
 		await backToList();
 	});
 
-	await t.step("Anthropic: select prompt, browser path opens a loopback port and a paste box, cancel closes it", async () => {
+	await t.step(mobile ? "Anthropic (mobile): no method choice, straight to the paste-the-code step, link recorded, no port opened" : "Anthropic: select prompt, browser path opens a loopback port and a paste box, cancel closes it", async () => {
 		await main("(window.__opened.length = 0, true)");
 		await openProvider("anthropic");
 		await clickOrFail(".onyx-providers button.mod-cta");
+		if (mobile) {
+			await waitFor(ui, `!!document.querySelector(".onyx-providers-prompt input")`, "the paste box");
+			t.check((await ui(`document.querySelectorAll(".onyx-providers-option").length`)) === 0, "a login method choice was shown");
+			await waitFor(main, `window.__opened.length === 1`, "the sign-in page opening");
+			const url = (await opened())[0];
+			t.check(url.startsWith("https://claude.ai/oauth/authorize"), `opened ${url}`);
+			t.check(new URL(url).searchParams.get("redirect_uri") === "https://platform.claude.com/oauth/code/callback", `redirect_uri: ${new URL(url).searchParams.get("redirect_uri")}`);
+			t.check(!(await connect(53692)), "something listens on 53692");
+			const flow = await text(".onyx-providers-flow");
+			t.check(flow.includes("paste it here"), `flow text: ${flow}`);
+			await shot("12-anthropic-paste-code");
+			await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+			await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
+			t.check((await credentials()).anthropic === undefined, "an Anthropic credential was saved");
+			await backToList();
+			return;
+		}
 		await waitFor(ui, `document.querySelectorAll(".onyx-providers-option").length === 2`, "the login method choice");
 		await shot("11-anthropic-select");
 		await clickOrFail(".onyx-providers-option", "Browser login (default)");
@@ -204,7 +245,7 @@ async function scenario(obs, t) {
 		await backToList();
 	});
 
-	await t.step("Codex: browser path listens on 1455 and cancel closes it", async () => {
+	if (!mobile) await t.step("Codex: browser path listens on 1455 and cancel closes it", async () => {
 		await main("(window.__opened.length = 0, true)");
 		t.check(!(await connect(1455)), "1455 is busy before the test");
 		await openProvider("openai-codex");
@@ -227,7 +268,46 @@ async function scenario(obs, t) {
 		await backToList();
 	});
 
-	await t.step("a busy port 1455 shows a plain error for ChatGPT and falls back to the paste box for Codex", async () => {
+	if (mobile) await t.step("Codex (mobile): no method choice, OpenAI's real device code, no port opened, cancel", async () => {
+		await main("(window.__opened.length = 0, true)");
+		await openProvider("openai-codex");
+		await clickOrFail(".onyx-providers button.mod-cta");
+		await waitFor(ui, `!!document.querySelector(".onyx-providers-code") || !!document.querySelector(".onyx-providers-error")`, "Codex's device code or an error (needs the network)", 40000);
+		t.check((await ui(`document.querySelectorAll(".onyx-providers-option").length`)) === 0, "a login method choice was shown");
+		t.check(!(await connect(1455)), "something listens on 1455");
+		const code = await ui(`document.querySelector(".onyx-providers-code")?.innerText ?? null`);
+		if (code === null) t.log("no device code (the server said):", await text(".onyx-providers-error"));
+		else {
+			t.check(/^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(code), `device code: ${code}`);
+			t.check((await opened()).length === 0, "the browser opened before the user asked");
+			await shot("14-codex-device-code");
+			await clickOrFail(".onyx-providers-event button", "Open verification page");
+			await waitFor(main, `window.__opened.length === 1`, "the verification page opening");
+			t.check((await opened())[0].startsWith("https://auth.openai.com/codex/device"), `opened ${(await opened())[0]}`);
+			await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+			await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
+			t.log("device code shown:", code);
+		}
+		t.check((await credentials())["openai-codex"] === undefined, "a Codex credential was saved");
+		await backToList();
+	});
+
+	if (mobile) await t.step("ChatGPT and OpenRouter offer only an API key on Android", async () => {
+		await noOAuth("openai");
+		await noOAuth("openrouter");
+	});
+
+	if (mobile) await t.step("Google Vertex: the API key goes straight in, with no method choice and no file ways", async () => {
+		await openProvider("google-vertex");
+		await typeInto('.onyx-providers input[type="password"]', "fake_vertex_key_for_e2e");
+		await clickOrFail(".onyx-providers button", "Save API Key");
+		await waitFor(ui, `document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "API key saved");
+		t.check((await ui(`document.querySelectorAll(".onyx-providers-option").length`)) === 0, "a method choice was shown");
+		t.check((await credentials())["google-vertex"]?.key === "fake_vertex_key_for_e2e", "the key is not stored");
+		await backToList();
+	});
+
+	if (!mobile) await t.step("a busy port 1455 shows a plain error for ChatGPT and falls back to the paste box for Codex", async () => {
 		await main(`(() => { window.__blocker = require("node:net").createServer(); return new Promise((resolve) => window.__blocker.listen(1455, "127.0.0.1", () => resolve(true))); })()`);
 		try {
 			await main("(window.__opened.length = 0, true)");

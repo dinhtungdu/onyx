@@ -128,3 +128,21 @@ test("only one credential operation runs at a time", async () => {
 	expect(await first).toBeUndefined();
 	expect(await manager.disconnect("a")).toBeUndefined();
 });
+
+test("a prompt the platform answers is never shown, and other prompts still are", async () => {
+	const answers: string[] = [];
+	const s = new LoginSession({ openExternal: async () => {}, onChange: () => {}, autoAnswer: (_id, prompt) => (prompt.type === "select" ? "copy_code" : undefined) });
+	const done = s.run(
+		fakeModels(async (_id, _type, i) => {
+			answers.push(await i.prompt({ type: "select", message: "How?", options: [{ id: "browser", label: "Browser" }, { id: "copy_code", label: "Copy" }] }));
+			answers.push(await i.prompt({ type: "manual_code", message: "Paste it" }));
+		}),
+		"p",
+		"oauth",
+	);
+	await tick();
+	expect(s.question?.prompt.message).toBe("Paste it"); // the select was skipped
+	s.respond(s.question!.id, "code#state");
+	expect(await done).toBe(true);
+	expect(answers).toEqual(["copy_code", "code#state"]);
+});
