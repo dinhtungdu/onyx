@@ -2,12 +2,13 @@
 
 An Obsidian plugin that gives your vault one ongoing AI chat, called Onyx. It works on desktop and on Android.
 
-Onyx can list, search, read, write and edit the notes in your vault. You pick the AI provider and the model. Sign in with a provider account or paste an API key.
+Onyx can list, search, read, write and edit the notes in your vault. It can also search the web, read links, and clip a web page into a new note. You pick the AI provider and the model. Sign in with a provider account or paste an API key.
 
 ## Your data
 
 - **Each device keeps its own chat.** The chat history lives in Obsidian's app storage on that device, not in your vault. Vault sync does not copy it. Clearing Obsidian's app data erases it.
-- **Messages go to your AI provider.** Everything you send, the replies, and the contents of any note Onyx reads or searches are sent over the network to the provider you choose (for example Anthropic, OpenAI, GitHub Copilot or OpenRouter). Nothing goes anywhere else. There is no Onyx server, no analytics and no ads.
+- **Messages go to your AI provider.** Everything you send, the replies, and the contents of any note Onyx reads or searches are sent over the network to the provider you choose (for example Anthropic, OpenAI, GitHub Copilot or OpenRouter). Onyx has no server of its own, no analytics and no ads.
+- **Web tools use the network.** When Onyx searches the web, the search words go to [Exa](https://exa.ai)'s free search service, or to DuckDuckGo if Exa fails. No account or key is needed. When Onyx reads a link or clips a page, your device requests that page from its site. The page text is then sent to your AI provider like any other message. Clipping only ever makes a new note and never replaces one.
 - **Sign-in stays on the device.** Tokens and API keys are saved in Obsidian's local storage for this vault on this device.
 
 ## Sign-in
