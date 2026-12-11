@@ -2,6 +2,7 @@
 // (matched by key) so streaming text does not reset scroll, selection or open rows.
 import { Component, MarkdownRenderer, setIcon, type App } from "obsidian";
 import type { ChatTool, ChatTurn, WorkItem } from "./project.ts";
+import { stableEnd } from "./blocks.ts";
 import { workTitle } from "./project.ts";
 
 interface Row<T> {
@@ -50,12 +51,30 @@ function setText(el: HTMLElement, text: string) {
 	if (el.textContent !== text) el.textContent = text;
 }
 
-/** The answer, drawn by Obsidian's Markdown renderer. A new render replaces the old one when it is ready. */
+interface Drawn {
+	nodes: Node[];
+	component: Component;
+}
+
+/**
+ * The answer, drawn by Obsidian's Markdown renderer.
+ *
+ * A finished answer is rendered whole, once. While it streams, the blocks that are finished are rendered once and kept, and
+ * only the last, growing block is rendered again, so a long answer does not get slower as it grows. One render runs at a
+ * time, and the next one waits twice as long as the last took, so a phone that renders slowly spends at most a third of its time on it.
+ */
 class Answer {
 	readonly el: HTMLElement;
-	private text = "";
-	private current?: Component;
-	private version = 0;
+	private want = { text: "", live: false };
+	private drawn?: { text: string; live: boolean };
+	private running = false;
+	private disposed = false;
+	private nextAt = 0;
+	/** What the element holds: finished blocks, then the growing tail. */
+	private mode: "empty" | "live" | "final" = "empty";
+	private committed = "";
+	private blocks: Component[] = [];
+	private tail?: Drawn;
 
 	constructor(
 		private readonly app: App,
@@ -64,29 +83,101 @@ class Answer {
 		this.el = createDiv({ cls: "onyx-chat-answer markdown-rendered" });
 	}
 
-	set(text: string) {
-		if (text === this.text) return;
-		this.text = text;
+	/** `live` is true while the answer is still being written. */
+	set(text: string, live: boolean) {
+		if (text === this.want.text && live === this.want.live) return;
+		this.want = { text, live };
 		this.el.toggleClass("is-empty", !text);
-		void this.render(text, ++this.version);
+		void this.pump();
 	}
 
-	private async render(text: string, version: number) {
+	private async pump() {
+		if (this.running) return;
+		this.running = true;
+		try {
+			for (;;) {
+				if (this.want.live) await sleep(this.nextAt - performance.now());
+				const { text, live } = this.want;
+				if (this.disposed || (text === this.drawn?.text && live === this.drawn.live)) return;
+				const started = performance.now();
+				await (live ? this.renderLive(text) : this.renderFinal(text));
+				this.drawn = { text, live };
+				this.nextAt = performance.now() + 2 * (performance.now() - started);
+			}
+		} finally {
+			this.running = false;
+		}
+	}
+
+	private async renderLive(text: string) {
+		const end = stableEnd(text);
+		const reset = this.mode !== "live" || end < this.committed.length || !text.startsWith(this.committed);
+		const from = reset ? 0 : this.committed.length;
+		const [fresh, tail] = await Promise.all([end > from ? this.draw(text.slice(from, end)) : undefined, end < text.length ? this.draw(text.slice(end)) : undefined]);
+		if (this.disposed) return this.drop(fresh, tail);
+		if (reset) this.clear();
+		else this.dropTail();
+		this.mode = "live";
+		if (fresh) {
+			this.el.append(...fresh.nodes);
+			this.blocks.push(fresh.component);
+		}
+		if (end > from || reset) this.committed = text.slice(0, end);
+		if (tail) {
+			this.el.append(...tail.nodes);
+			this.tail = tail;
+		}
+	}
+
+	private async renderFinal(text: string) {
+		const whole = await this.draw(text);
+		if (this.disposed) return this.drop(whole);
+		this.clear();
+		this.mode = "final";
+		this.el.append(...whole.nodes);
+		this.blocks.push(whole.component);
+	}
+
+	private async draw(text: string): Promise<Drawn> {
 		const holder = createDiv();
 		const component = new Component();
 		this.owner.addChild(component);
-		await MarkdownRenderer.render(this.app, text, holder, "", component);
-		if (version !== this.version) return void this.owner.removeChild(component);
-		if (this.current) this.owner.removeChild(this.current);
-		this.current = component;
-		this.el.replaceChildren(...Array.from(holder.childNodes));
+		try {
+			await MarkdownRenderer.render(this.app, text, holder, "", component);
+		} catch (error) {
+			this.owner.removeChild(component);
+			throw error;
+		}
+		return { nodes: Array.from(holder.childNodes), component };
+	}
+
+	private drop(...drawn: (Drawn | undefined)[]) {
+		for (const d of drawn) if (d) this.owner.removeChild(d.component);
+	}
+
+	private dropTail() {
+		if (!this.tail) return;
+		for (const node of this.tail.nodes) node.parentNode?.removeChild(node);
+		this.drop(this.tail);
+		this.tail = undefined;
+	}
+
+	private clear() {
+		this.el.replaceChildren();
+		for (const component of this.blocks) this.owner.removeChild(component);
+		this.blocks = [];
+		this.drop(this.tail);
+		this.tail = undefined;
+		this.committed = "";
 	}
 
 	dispose() {
-		this.version++;
-		if (this.current) this.owner.removeChild(this.current);
+		this.disposed = true;
+		this.clear();
 	}
 }
+
+const sleep = (ms: number) => (ms > 0 ? new Promise<void>((resolve) => window.setTimeout(resolve, ms)) : Promise.resolve());
 
 function toolRow(tool: ChatTool): Row<ChatTool> {
 	const el = createDiv({ cls: "onyx-chat-tool" });
@@ -206,7 +297,7 @@ export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<Cha
 				work.toggleClass("is-working", next.working);
 				setText(title, workTitle(next));
 				items.sync(next.work, (w) => w.id);
-				answer.set(next.answer);
+				answer.set(next.answer, next.working);
 				paint();
 			},
 			dispose() {
