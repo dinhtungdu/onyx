@@ -70,6 +70,20 @@ export default async function (obs, t) {
 		t.check((await dom(`root.querySelector(".onyx-chat-send").style.display`)) === "none", "no send button with nothing to send");
 	});
 
+	await t.step("the idle box with a note chip is at most 96 px tall, the chip is 28 px and cut only at its 70% / 240 px cap, and the box sits at most 10 px above the drawer row", async () => {
+		await openNote("Welcome to Markup.md");
+		await sleep(300);
+		const m = await dom(`(() => { const box = root.querySelector(".onyx-chat-composer").getBoundingClientRect(), chip = root.querySelector(".onyx-chat-tray .onyx-chat-chip").getBoundingClientRect(), s = getComputedStyle(root.querySelector(".onyx-chat-tray .onyx-chat-chip")), row = document.querySelector(".workspace-drawer.mod-right .workspace-drawer-tab-options"), bar = document.querySelector(".status-bar");
+		  return { height: Math.round(box.height), chip: Math.round(chip.height), radius: s.borderTopLeftRadius, width: Math.round(chip.width), cap: Math.round(Math.min(root.querySelector(".onyx-chat-tray").clientWidth * 0.7, 240)), cut: (() => { const n = root.querySelector(".onyx-chat-tray .onyx-chat-chip-name"); return n.scrollWidth > n.clientWidth; })(), toRow: row ? Math.round(row.getBoundingClientRect().top - box.bottom) : null, toStatusBar: bar ? Math.round(bar.getBoundingClientRect().top - box.bottom) : null, sideways: document.documentElement.scrollWidth > window.innerWidth }; })()`);
+		t.check(m.height <= 96 && m.chip === 28 && m.radius === "8px" && m.width <= m.cap + 1 && (!m.cut || m.width >= m.cap - 1) && !m.sideways, `box with a note chip: ${JSON.stringify(m)}`);
+		const gap = mobile ? m.toRow : m.toStatusBar;
+		t.check(gap !== null && gap >= 0 && gap <= 10, `the box is ${gap} px above the ${mobile ? "drawer row" : "status bar"}`);
+		await obs.screenshot("attach-idle-note-chip");
+		await obs.eval(`(() => { app.workspace.detachLeavesOfType("markdown"); return true; })()`);
+		await sleep(500);
+		await ensureDrawer();
+	});
+
 	await t.step("the paperclip opens the picker: one picker on desktop; on a phone a menu with photo or camera (images) and any file", async () => {
 		const click = () => dom(`(() => { root.querySelector(".onyx-chat-clip").click(); return true; })()`);
 		await click();
@@ -101,6 +115,8 @@ export default async function (obs, t) {
 		await sleep(300);
 		let r = await tray();
 		t.check(r.thumbs[0].src.startsWith("data:image/jpeg") && r.thumbs[0].w === 1600 && r.thumbs[0].h === 800, `thumb: ${JSON.stringify(r.thumbs)}`);
+		const shown = await dom(`(() => { const i = root.querySelector(".onyx-chat-tray .onyx-chat-thumb").getBoundingClientRect(), c = root.querySelector(".onyx-chat-tray .onyx-chat-chip").getBoundingClientRect(); return [Math.round(i.width), Math.round(i.height), Math.round(c.height)]; })()`);
+		t.check(shown.join() === "24,24,28", `thumbnail and chip size: ${shown}`);
 		await run(`window.__pick([window.__files.text("# Shopping\\n- milk\\n- eggs", "notes.md", ""), window.__files.pdf("Total 245000 dong", "bill.pdf")]);`);
 		await waitFor(`root.querySelectorAll(".onyx-chat-tray .onyx-chat-chip").length === 3`, "the file chips");
 		r = await tray();

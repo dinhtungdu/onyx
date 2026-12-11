@@ -21,133 +21,139 @@
 .onyx-providers .onyx-providers-prompt button.onyx-providers-option { align-self: stretch; }
 
 /* Onyx chat view (src/chat) */
-.onyx-chat { display: flex; flex-direction: column; padding: 0; position: relative; }
-/* Obsidian pads a view on every side. The composer sets its own margins, so only the bottom padding stays: it keeps the box clear of the status bar. */
-.workspace-leaf-content .view-content.onyx-chat { padding-top: 0; padding-left: 0; padding-right: 0; }
-.onyx-chat .onyx-chat-scroll { flex: 1; overflow-y: auto; padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 12px; user-select: text; }
-.onyx-chat .onyx-chat-turns { display: flex; flex-direction: column; gap: 16px; }
-.onyx-chat .onyx-chat-turn { display: flex; flex-direction: column; gap: 8px; }
+/* Type: chat text is one step below the note text, so it follows the user's own size. Secondary text is smaller still, but never bigger than 90% of the chat text (Obsidian's small UI size grows on a phone). */
+.onyx-chat { --onyx-text: calc(var(--font-text-size) * 0.9375); --onyx-small: min(var(--font-ui-small), calc(var(--onyx-text) * 0.9)); --onyx-smaller: min(var(--font-ui-smaller), calc(var(--onyx-text) * 0.85)); display: flex; flex-direction: column; padding: 0; position: relative; font-size: var(--onyx-text); line-height: 1.45; }
+/* Obsidian pads a view on every side. The composer sets its own margins. Only the bottom stays: on desktop for the status bar (27 px tall, floating over the corner), and nowhere inside a phone drawer, whose bottom row already clears the safe area. */
+.workspace-leaf-content .view-content.onyx-chat { padding: 0; }
+body:not(.is-mobile) .workspace-leaf-content .view-content.onyx-chat { padding-bottom: 22px; }
+.onyx-chat .onyx-chat-scroll { flex: 1; overflow-y: auto; padding: 10px 12px 4px; mask-image: linear-gradient(to bottom, transparent, #000 10px); display: flex; flex-direction: column; gap: 8px; user-select: text; }
+.onyx-chat .onyx-chat-turns { display: flex; flex-direction: column; gap: 12px; }
+.onyx-chat .onyx-chat-turn { display: flex; flex-direction: column; gap: 6px; }
 .onyx-chat .onyx-chat-earlier { align-self: center; }
-.onyx-chat .onyx-chat-user { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: var(--radius-l); background: var(--interactive-accent); color: var(--text-on-accent); white-space: pre-wrap; overflow-wrap: anywhere; }
-.onyx-chat .onyx-chat-work { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
-.onyx-chat .onyx-chat-work-head, .onyx-chat .onyx-chat-tool-head { display: flex; align-items: center; gap: 6px; width: 100%; height: auto; padding: 6px 8px; justify-content: flex-start; text-align: left; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-small); }
-.onyx-chat .onyx-chat-chevron { display: inline-flex; transition: transform 0.1s; }
+/* The user's message: a quiet neutral bubble, no accent fill. */
+.onyx-chat .onyx-chat-user, .onyx-chat .onyx-chat-queued { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: 16px; background: var(--background-modifier-hover); color: var(--text-normal); overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-user { display: flex; flex-direction: column; gap: 4px; }
+.onyx-chat .onyx-chat-user-media { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.onyx-chat .onyx-chat-user-media .onyx-chat-thumb { width: auto; height: auto; max-width: 100%; max-height: 120px; }
+.onyx-chat .onyx-chat-user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The work disclosure: one muted row, no box. */
+.onyx-chat .onyx-chat-work { border: 0; background: none; }
+.onyx-chat .onyx-chat-work-head, .onyx-chat .onyx-chat-tool-head { display: flex; align-items: center; gap: 4px; width: 100%; height: auto; min-height: 28px; padding: 0; justify-content: flex-start; text-align: left; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--onyx-small); }
+.is-mobile .onyx-chat .onyx-chat-work-head { min-height: 32px; }
+.onyx-chat .onyx-chat-chevron { display: inline-flex; flex: none; transition: transform 0.1s; }
 .onyx-chat .onyx-chat-chevron svg { width: 14px; height: 14px; }
 .onyx-chat .onyx-chat-work.is-open > .onyx-chat-work-head .onyx-chat-chevron,
 .onyx-chat .onyx-chat-tool.is-open > .onyx-chat-tool-head .onyx-chat-chevron { transform: rotate(90deg); }
-.onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title { color: var(--text-normal); }
-.onyx-chat .onyx-chat-work-body { display: none; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.onyx-chat .onyx-chat-work-body { display: none; flex-direction: column; gap: 2px; padding: 0 0 4px 18px; }
 .onyx-chat .onyx-chat-work.is-open > .onyx-chat-work-body { display: flex; }
-.onyx-chat .onyx-chat-note { font-size: var(--font-ui-small); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-note { font-size: var(--onyx-small); color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .onyx-chat .onyx-chat-note.is-thinking { font-style: italic; }
-.onyx-chat .onyx-chat-tool { border-radius: var(--radius-s); background: var(--background-primary); border: 1px solid var(--background-modifier-border); }
-.onyx-chat .onyx-chat-tool-name { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-normal); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onyx-chat .onyx-chat-status { font-size: var(--font-ui-smaller); color: var(--text-muted); }
-.onyx-chat .onyx-chat-status.is-done { color: var(--text-success); }
+/* A tool is a plain row: the name in monospace, the status on the right. Only a failure or a running tool gets a color. */
+.onyx-chat .onyx-chat-tool { min-width: 0; }
+.onyx-chat .onyx-chat-tool-head { color: var(--text-normal); }
+.onyx-chat .onyx-chat-tool-name { font-family: var(--font-monospace); font-size: var(--onyx-smaller); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onyx-chat .onyx-chat-status { font-size: var(--onyx-smaller); color: var(--text-muted); }
 .onyx-chat .onyx-chat-status.is-failed { color: var(--text-error); }
-.onyx-chat .onyx-chat-status.is-interrupted { color: var(--text-warning); }
-.onyx-chat .onyx-chat-status.is-running, .onyx-chat .onyx-chat-status.is-pending { color: var(--text-accent); }
-.onyx-chat .onyx-chat-tool-body { display: none; padding: 0 8px 8px; }
+.onyx-chat .onyx-chat-status.is-running { color: var(--text-accent); }
+.onyx-chat .onyx-chat-tool-body { display: none; padding: 0 0 6px 18px; }
 .onyx-chat .onyx-chat-tool.is-open > .onyx-chat-tool-body { display: block; }
-.onyx-chat .onyx-chat-label { font-size: var(--font-ui-smaller); color: var(--text-faint); margin: 4px 0 2px; }
-.onyx-chat .onyx-chat-pre { margin: 0; padding: 6px 8px; max-height: 200px; overflow: auto; font-size: var(--font-ui-smaller); background: var(--background-secondary); border-radius: var(--radius-s); white-space: pre-wrap; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-label { font-size: var(--onyx-smaller); color: var(--text-faint); margin: 4px 0 2px; }
+.onyx-chat .onyx-chat-pre { margin: 0; padding: 6px 8px; max-height: 200px; overflow: auto; font-family: var(--font-monospace); font-size: var(--onyx-smaller); line-height: 1.4; background: var(--background-secondary); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The answer: Obsidian's Markdown, with tighter spacing and quieter headings. */
+.onyx-chat .onyx-chat-answer.markdown-rendered { --p-spacing: 0.4em; --list-indent: 1.4em; --list-spacing: 0.1em; font-size: var(--onyx-text); line-height: 1.45; overflow-wrap: anywhere; min-width: 0; }
 .onyx-chat .onyx-chat-answer.is-empty { display: none; }
 .onyx-chat .onyx-chat-answer > :first-child { margin-top: 0; }
 .onyx-chat .onyx-chat-answer > :last-child { margin-bottom: 0; }
-.onyx-chat .onyx-chat-queue { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
-.onyx-chat .onyx-chat-queued { max-width: 85%; padding: 6px 12px; border-radius: var(--radius-l); border: 1px dashed var(--background-modifier-border-hover); color: var(--text-muted); }
-.onyx-chat .onyx-chat-queued-label { font-size: var(--font-ui-smaller); color: var(--text-faint); }
+.onyx-chat .onyx-chat-answer p, .onyx-chat .onyx-chat-answer ul, .onyx-chat .onyx-chat-answer ol, .onyx-chat .onyx-chat-answer pre, .onyx-chat .onyx-chat-answer blockquote, .onyx-chat .onyx-chat-answer table { margin-block: 0.4em; }
+.onyx-chat .onyx-chat-answer ul, .onyx-chat .onyx-chat-answer ol { padding-inline-start: 1.4em; }
+.onyx-chat .onyx-chat-answer li { margin: 0; }
+.onyx-chat .onyx-chat-answer h1, .onyx-chat .onyx-chat-answer h2, .onyx-chat .onyx-chat-answer h3, .onyx-chat .onyx-chat-answer h4, .onyx-chat .onyx-chat-answer h5, .onyx-chat .onyx-chat-answer h6 { font-size: 1.1em; line-height: 1.3; margin-block: 0.7em 0.3em; }
+.onyx-chat .onyx-chat-answer pre, .onyx-chat .onyx-chat-answer code { font-family: var(--font-monospace); }
+.onyx-chat .onyx-chat-answer pre, .onyx-chat .onyx-chat-answer pre code { font-size: var(--onyx-smaller); line-height: 1.4; }
+.onyx-chat .onyx-chat-answer pre { padding: 6px 32px 6px 8px; border-radius: 6px; }
+.onyx-chat .onyx-chat-answer pre .copy-code-button { background: var(--code-background); border-radius: 6px; }
+.onyx-chat .onyx-chat-queue { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.onyx-chat .onyx-chat-queued { background: none; border: 1px dashed var(--background-modifier-border-hover); color: var(--text-muted); }
+.onyx-chat .onyx-chat-queued-label { font-size: var(--onyx-smaller); color: var(--text-faint); }
 .onyx-chat .onyx-chat-queued-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.onyx-chat .onyx-chat-notice { display: flex; align-items: flex-start; gap: 6px; color: var(--text-warning); font-size: var(--font-ui-small); }
-.onyx-chat .onyx-chat-notice-icon svg { width: 16px; height: 16px; }
-.onyx-chat .onyx-chat-notice-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.onyx-chat .onyx-chat-empty { margin: auto; text-align: center; padding: 24px 12px; }
-.onyx-chat .onyx-chat-empty-title { font-size: var(--font-ui-larger); font-weight: var(--font-semibold); }
-.onyx-chat .onyx-chat-empty-sub { color: var(--text-muted); margin-top: 4px; }
-.onyx-chat .onyx-chat-connect { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.onyx-chat .onyx-chat-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; color: var(--text-warning); font-size: var(--onyx-small); }
+.onyx-chat .onyx-chat-notice-icon { display: inline-flex; }
+.onyx-chat .onyx-chat-notice-icon svg { width: 14px; height: 14px; }
+.onyx-chat .onyx-chat-notice-text { flex: 1 1 60%; min-width: 0; overflow-wrap: anywhere; }
+.onyx-chat .onyx-chat-retry, .onyx-chat .onyx-chat-earlier { height: auto; min-height: 28px; padding: 0 12px; font-size: var(--onyx-small); }
+.is-mobile .onyx-chat .onyx-chat-retry, .is-mobile .onyx-chat .onyx-chat-earlier { min-height: 32px; }
+/* The empty state sits in the upper third, not in the middle. */
+.onyx-chat .onyx-chat-empty { margin: 0 auto auto; text-align: center; padding: 14vh 12px 0; }
+.onyx-chat .onyx-chat-empty-title { font-size: 1.05em; font-weight: var(--font-semibold); }
+.onyx-chat .onyx-chat-empty-sub { color: var(--text-muted); font-size: var(--onyx-small); margin-top: 2px; }
+.onyx-chat .onyx-chat-connect { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); font-size: var(--onyx-small); }
 .onyx-chat .onyx-chat-connect-text { color: var(--text-muted); }
-.onyx-chat .onyx-chat-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 2px 4px 2px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small); }
+.is-mobile .onyx-chat .onyx-chat-connect button { min-height: 32px; }
+/* Chips: the note and files of a sent message are muted text. In the composer they are small pills (below). */
+.onyx-chat .onyx-chat-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; color: var(--text-muted); font-size: var(--onyx-small); }
 .onyx-chat .onyx-chat-chip-icon { display: inline-flex; flex: none; }
 .onyx-chat .onyx-chat-chip-icon svg { width: 14px; height: 14px; }
 .onyx-chat .onyx-chat-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onyx-chat .onyx-chat-chip.is-note { color: var(--text-normal); }
-.onyx-chat .onyx-chat-thumb { object-fit: cover; border-radius: var(--radius-s); }
-.onyx-chat .onyx-chat-user { display: flex; flex-direction: column; gap: 6px; }
-.onyx-chat .onyx-chat-user-media { display: flex; flex-wrap: wrap; gap: 6px; }
-.onyx-chat .onyx-chat-user-media .onyx-chat-thumb { width: auto; height: auto; max-width: 100%; max-height: 120px; }
-.onyx-chat .onyx-chat-user-media .onyx-chat-chip { padding: 2px 8px; background: rgba(255, 255, 255, 0.2); border-color: transparent; color: var(--text-on-accent); }
-.onyx-chat .onyx-chat-user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* The composer, copied from Markup: one rounded box with the chips, the text and a row of buttons. */
-.onyx-chat .onyx-chat-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 10px; margin: 4px 12px 12px; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: 24px; }
+.onyx-chat .onyx-chat-thumb { object-fit: cover; border-radius: 6px; }
+/* The composer, as in Markup: one rounded box with the chips, the text and a row of buttons. */
+.onyx-chat .onyx-chat-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 4px; margin: 4px 8px 8px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: 18px; }
+/* A phone drawer's bottom row (z-index 1) paints a 12 px fade above itself. The box stays above that fade. */
+.workspace-drawer .onyx-chat .onyx-chat-composer { z-index: 2; }
 /* The scroll-to-latest button sits just above the box. */
-.onyx-chat .onyx-chat-to-latest { position: absolute; right: 0; bottom: calc(100% + 9px); display: flex; border-radius: 50%; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-s); }
-.is-mobile .onyx-chat .onyx-chat-to-latest { width: 44px; height: 44px; justify-content: center; align-items: center; }
-.onyx-chat .onyx-chat-input { display: block; width: 100%; min-width: 0; resize: none; max-height: 160px; padding: 4px 6px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-family: inherit; font-size: var(--font-ui-medium); line-height: 1.4; }
+.onyx-chat .onyx-chat-to-latest { position: absolute; right: 0; bottom: calc(100% + 9px); display: flex; justify-content: center; align-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: var(--shadow-s); }
+.onyx-chat .onyx-chat-to-latest svg { width: 16px; height: 16px; }
+.onyx-chat .onyx-chat-to-latest::before, .onyx-chat .onyx-chat-chip-remove::before { content: ""; position: absolute; inset: -4px; }
+.onyx-chat .onyx-chat-input { display: block; width: 100%; min-width: 0; min-height: 0; height: auto; resize: none; max-height: 160px; padding: 1px 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-family: inherit; font-size: var(--onyx-text); line-height: 1.3; }
 .onyx-chat .onyx-chat-input:hover, .onyx-chat .onyx-chat-input:focus, .onyx-chat .onyx-chat-input:focus-visible, .onyx-chat .onyx-chat-input:active { border: 0; background: transparent; box-shadow: none; }
 .onyx-chat .onyx-chat-input::placeholder { color: var(--text-muted); }
 .is-mobile .onyx-chat .onyx-chat-input { max-height: 180px; }
 .onyx-chat .onyx-chat-row { display: flex; align-items: center; gap: 6px; }
-/* Plain buttons: Obsidian's button look is switched off. */
+/* Plain buttons: Obsidian's button look is switched off. Each has a 36 px touch area. Its negative margin lets the touch area reach into the box padding, so the row is 24 px tall and the 28 px circle just fits. */
 .onyx-chat .onyx-chat-clip, .onyx-chat .onyx-chat-send, .onyx-chat .onyx-chat-chip-remove { padding: 0; border: 0; background: none; box-shadow: none; display: flex; align-items: center; justify-content: center; }
-.onyx-chat .onyx-chat-clip { margin-right: auto; width: 28px; height: 28px; color: var(--text-normal); }
+.onyx-chat .onyx-chat-clip { flex: none; margin: -6px auto -6px -4px; width: 36px; height: 36px; color: var(--text-normal); }
 .onyx-chat .onyx-chat-clip:disabled { opacity: 0.4; }
 .onyx-chat .onyx-chat-clip svg { width: 20px; height: 20px; }
-.is-mobile .onyx-chat .onyx-chat-clip { width: 44px; height: 44px; }
-/* The main button: a 32 px circle in the text color with the glyph in the background color. A phone gives it a 44 px touch area. */
-.onyx-chat .onyx-chat-send { position: relative; flex: none; width: 32px; height: 32px; color: var(--background-primary); }
-.is-mobile .onyx-chat .onyx-chat-send { width: 44px; height: 44px; }
-.onyx-chat .onyx-chat-send::before { content: ""; position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: var(--text-normal); }
-.onyx-chat .onyx-chat-send svg { position: relative; width: 16px; height: 16px; stroke-width: 3px; }
-.onyx-chat .onyx-chat-send.is-stop svg { width: 14px; height: 14px; fill: currentColor; stroke-width: 2px; }
-.onyx-chat .onyx-chat-send:disabled { opacity: 1; cursor: default; }
-.onyx-chat .onyx-chat-send:disabled::before { opacity: 0.15; }
-.onyx-chat .onyx-chat-send:disabled svg { opacity: 0.4; }
-/* The attachment strip: one row that scrolls sideways. */
-.onyx-chat .onyx-chat-tray { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; }
-.onyx-chat .onyx-chat-tray .onyx-chat-chip { flex: none; gap: 6px; max-width: none; min-height: 0; padding: 0 0 0 8px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--text-muted) 10%, transparent); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+/* The main button: a solid 28 px circle in the text color with the glyph in the background color. Enabled, it is never faded. */
+.onyx-chat .onyx-chat-send { position: relative; flex: none; width: 36px; height: 36px; margin: -6px -4px -6px 0; color: var(--background-primary); }
+.onyx-chat .onyx-chat-send::before { content: ""; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--text-normal); box-shadow: none; }
+.onyx-chat .onyx-chat-send svg { position: relative; width: 14px; height: 14px; stroke-width: 3px; }
+.onyx-chat .onyx-chat-send.is-stop svg { width: 12px; height: 12px; fill: currentColor; stroke-width: 2px; }
+.onyx-chat .onyx-chat-send:disabled { opacity: 0.35; cursor: default; }
+/* The attachment strip: one row that scrolls sideways. Its right 20 px (a 14 px spacer and the 6 px gap) fades out, so a chip that runs past the edge fades instead of being cut off. Chips are 28 px tall with an 8 px radius and at most 70% of the strip (240 px). */
+.onyx-chat .onyx-chat-tray { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+.onyx-chat .onyx-chat-tray::-webkit-scrollbar { display: none; }
+.onyx-chat .onyx-chat-tray::after { content: ""; flex: none; width: 14px; }
+.onyx-chat .onyx-chat-tray .onyx-chat-chip { flex: none; gap: 4px; height: 28px; max-width: min(70%, 240px); padding: 0 0 0 8px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--text-muted) 10%, transparent); font-size: var(--onyx-small); }
 .onyx-chat .onyx-chat-tray .onyx-chat-chip.is-note { color: var(--text-normal); }
 .onyx-chat .onyx-chat-tray .onyx-chat-chip.is-image { padding-left: 0; }
-.onyx-chat .onyx-chat-tray .onyx-chat-chip-name { max-width: 150px; }
-.onyx-chat .onyx-chat-tray .onyx-chat-thumb { flex: none; width: 44px; height: 44px; border-radius: 10px 0 0 10px; }
-.onyx-chat .onyx-chat-chip-remove { flex: none; width: 28px; height: 28px; color: var(--text-muted); }
-.onyx-chat .onyx-chat-chip-remove svg { width: 18px; height: 18px; fill: currentColor; stroke: var(--background-primary); }
-.is-mobile .onyx-chat .onyx-chat-tray .onyx-chat-chip { min-height: 0; font-size: var(--font-ui-small); }
-.is-mobile .onyx-chat .onyx-chat-chip-remove { width: 44px; height: 44px; }
-.is-mobile .onyx-chat .onyx-chat-tray { scrollbar-width: none; }
-.is-mobile .onyx-chat .onyx-chat-tray::-webkit-scrollbar { display: none; }
+.onyx-chat .onyx-chat-tray .onyx-chat-thumb { flex: none; width: 24px; height: 24px; margin-left: 2px; border-radius: 6px; }
+.onyx-chat .onyx-chat-chip-remove { position: relative; flex: none; width: 28px; height: 28px; color: var(--text-muted); }
+.onyx-chat .onyx-chat-chip-remove svg { width: 16px; height: 16px; fill: currentColor; stroke: var(--background-primary); }
+/* A note or file chip inside a sent message is plain muted text with its icon, no pill. */
+.onyx-chat .onyx-chat-user-media .onyx-chat-chip { padding: 0; background: none; border: 0; }
 .onyx-chat-picker .onyx-chat-pick { display: flex; align-items: center; gap: 8px; }
 .onyx-chat-picker .onyx-chat-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onyx-chat-picker .onyx-chat-pick-provider { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+/* While Onyx works the work row shows a spinner (on a phone nothing streams, so it is the only sign of life). */
+.onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--background-modifier-border-hover); border-top-color: var(--interactive-accent); border-radius: 50%; animation: onyx-spin 0.8s linear infinite; }
+@keyframes onyx-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { animation: none; } }
 
-/* The chat on a phone. Only `.is-mobile` rules, so desktop keeps its look. */
-.onyx-chat .onyx-chat-bar { display: none; align-items: center; gap: 6px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--background-modifier-border); }
-.onyx-chat .onyx-chat-bar-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--font-ui-small); }
-/* A drawer hides the view header, so its menu button lives in the view itself. */
+/* The chat bar. A phone drawer hides the view header and the Onyx menu with it, so the view has its own bar (shown only in a drawer): 32 px tall, no divider. */
+.onyx-chat .onyx-chat-bar { display: none; align-items: center; gap: 6px; height: 32px; flex: none; padding: 0 2px 0 12px; }
+.onyx-chat .onyx-chat-bar-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--onyx-small); }
 .workspace-drawer .onyx-chat .onyx-chat-bar { display: flex; }
+.onyx-chat .onyx-chat-bar .clickable-icon { width: 36px; height: 32px; justify-content: center; }
+/* On a phone the chat must never scroll sideways: long words, code and tables wrap or scroll inside themselves. */
 .is-mobile .onyx-chat { min-height: 0; overflow: hidden; }
-.is-mobile .onyx-chat .onyx-chat-scroll { overflow-x: hidden; overscroll-behavior: contain; padding: 12px 12px 4px; }
-.is-mobile .onyx-chat .onyx-chat-bar .clickable-icon { width: 44px; height: 44px; justify-content: center; }
+.is-mobile .onyx-chat .onyx-chat-scroll { overflow-x: hidden; overscroll-behavior: contain; }
 .is-mobile .onyx-chat .onyx-chat-turns, .is-mobile .onyx-chat .onyx-chat-turn { min-width: 0; }
-.is-mobile .onyx-chat .onyx-chat-answer { overflow-wrap: anywhere; min-width: 0; }
 .is-mobile .onyx-chat .onyx-chat-answer pre,
 .is-mobile .onyx-chat .onyx-chat-answer pre code,
 .is-mobile .onyx-chat .onyx-chat-answer code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .is-mobile .onyx-chat .onyx-chat-answer pre { overflow-x: hidden; }
 .is-mobile .onyx-chat .onyx-chat-answer table { display: block; max-width: 100%; overflow-x: auto; }
 .is-mobile .onyx-chat .onyx-chat-answer img, .is-mobile .onyx-chat .onyx-chat-answer svg { max-width: 100%; height: auto; }
-.is-mobile .onyx-chat .onyx-chat-user, .is-mobile .onyx-chat .onyx-chat-queued { max-width: 88%; padding: 8px 14px; }
-.is-mobile .onyx-chat .onyx-chat-work-head, .is-mobile .onyx-chat .onyx-chat-tool-head { min-height: 44px; padding: 6px 12px; font-size: var(--font-ui-medium); }
-.is-mobile .onyx-chat .onyx-chat-tool-name { font-size: var(--font-ui-small); }
-.is-mobile .onyx-chat .onyx-chat-status { font-size: var(--font-ui-small); }
-.is-mobile .onyx-chat .onyx-chat-work-body { padding: 0 8px 8px; }
-.is-mobile .onyx-chat .onyx-chat-note { font-size: var(--font-ui-medium); }
-.is-mobile .onyx-chat .onyx-chat-pre { max-height: 40vh; font-size: var(--font-ui-small); overflow-x: hidden; }
-.is-mobile .onyx-chat .onyx-chat-earlier, .is-mobile .onyx-chat .onyx-chat-retry, .is-mobile .onyx-chat .onyx-chat-connect button { min-height: 44px; padding: 0 16px; }
-.is-mobile .onyx-chat .onyx-chat-notice { font-size: var(--font-ui-medium); align-items: center; flex-wrap: wrap; }
-.is-mobile .onyx-chat .onyx-chat-notice-text { flex: 1 1 60%; }
-.is-mobile .onyx-chat .onyx-chat-chip { min-height: 32px; font-size: var(--font-ui-medium); }
-/* While Onyx works there is no streamed text on a phone, so the work row shows a spinner. */
-.is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--background-modifier-border-hover); border-top-color: var(--interactive-accent); border-radius: 50%; animation: onyx-spin 0.8s linear infinite; }
-@keyframes onyx-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { animation: none; } }
+.is-mobile .onyx-chat .onyx-chat-pre { max-height: 40vh; overflow-x: hidden; }
+.is-mobile .onyx-chat .onyx-chat-tool-head { min-height: 32px; }
 .is-phone .onyx-chat-picker .onyx-chat-pick { min-height: 44px; }
