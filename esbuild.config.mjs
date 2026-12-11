@@ -2,6 +2,7 @@
 import { build, context } from "esbuild";
 import { builtinModules } from "node:module";
 import { copyFileSync, mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,6 +21,20 @@ const noBloat = {
 	},
 };
 
+// pi-ai's loopback callback server imports `node:http` at the top, so merely loading the Anthropic, Codex or OpenRouter flow
+// would load Node on Android, where the copy-code and device-code ways never start a server. Load it on first use instead.
+const lazyCallbackServer = {
+	name: "lazy-callback-server",
+	setup(b) {
+		b.onLoad({ filter: /pi-ai[\\/]dist[\\/]auth[\\/]oauth[\\/]callback-server\.js$/ }, async (a) => {
+			const line = `import { createServer } from "node:http";`;
+			const source = await readFile(a.path, "utf8");
+			if (!source.includes(line)) return { errors: [{ text: "pi-ai's callback-server.js no longer starts with the node:http import this plugin rewrites" }] };
+			return { contents: source.replace(line, `const createServer = (...args) => require("node:http").createServer(...args);`), loader: "js" };
+		});
+	},
+};
+
 const options = {
 	entryPoints: [resolve(root, "src/main.ts")],
 	outfile: resolve(outdir, "main.js"),
@@ -34,7 +49,7 @@ const options = {
 	// Bare `fetch` and `globalThis.fetch` in the bundle become the Node fetch. Obsidian's own global is untouched.
 	inject: [resolve(root, "src/shims/fetch.ts")],
 	define: { "globalThis.fetch": "__onyxFetch", "window.fetch": "__onyxFetch", __ONYX_TEST__: String(args.includes("--test")) },
-	plugins: [noBloat],
+	plugins: [noBloat, lazyCallbackServer],
 	// pi-ai's lazy OAuth loader reads import.meta.url, which a CJS bundle never reaches once registerLazyOAuthFlows() ran.
 	logOverride: { "empty-import-meta": "silent" },
 	logLevel: "info",
