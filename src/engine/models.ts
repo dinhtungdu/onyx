@@ -43,6 +43,7 @@ import { xiaomiTokenPlanCnProvider } from "@earendil-works/pi-ai/providers/xiaom
 import { xiaomiTokenPlanSgpProvider } from "@earendil-works/pi-ai/providers/xiaomi-token-plan-sgp";
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
+import { isMobile } from "../platform.ts";
 
 /**
  * pi-ai's `builtinProviders()` minus Bedrock, and minus `google-ai-ultra` and `radius`, which need an app-owned
@@ -66,7 +67,9 @@ function providers() {
 export function createOnyxModels(credentials: CredentialStore): MutableModels {
 	// Without this, OAuth flows are loaded through a runtime URL import that a CJS bundle can't resolve.
 	registerLazyOAuthFlows();
-	const models = createModels({ credentials, identity: { attribution: { name: "Onyx", url: "https://github.com/dinhtungdu/onyx" } } });
+	// pi-ai's default auth context checks files (Vertex's gcloud login) through Node. Android has no Node and no such files.
+	const authContext = isMobile() ? { env: async () => undefined, fileExists: async () => false } : undefined;
+	const models = createModels({ credentials, authContext, identity: { attribution: { name: "Onyx", url: "https://github.com/dinhtungdu/onyx" } } });
 	for (const provider of providers()) models.setProvider(provider);
 	return models;
 }
