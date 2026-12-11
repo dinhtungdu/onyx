@@ -29,6 +29,8 @@ How the Node block works. Obsidian runs a plugin's `main.js` as a function of `(
 
 `e2e/00-mobile-guard.mjs` proves the block reaches plugin code: `plugin.test.requireNode` is the plugin's own `require`, and in mobile mode loading `node:os`, `fs` and `electron` through it is refused and recorded. A planted `import "node:os"` at the top of `src/main.ts` fails every mobile run with "the plugin tried to load Node packages: node:os".
 
+Mobile mode sets the page to 390x844 (`ONYX_E2E_VIEWPORT=WxH` changes it), so Obsidian shows its phone layout (`is-phone`: drawers, floating navbar). Alfred opens in the right drawer there. The ~60 px grey strip beside a drawer is Obsidian's own: the drawer is 84vw wide and the rest is the dimmed workspace. A drawer hides the view header, so the chat has its own menu bar (`.onyx-chat-bar`, shown by CSS only inside `.workspace-drawer`). On a phone Enter adds a newline and the Send button sends. `e2e/06-chat.mjs` adapts to mobile mode: replies arrive whole after a delay, and every state is a full-window screenshot.
+
 Mobile mode cannot show: real WebView memory and timing, the Android file system and keyboard, and whether a provider's plain `fetch` streams there. A real phone is the last check.
 
 ## Rules
