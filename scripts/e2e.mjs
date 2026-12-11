@@ -30,7 +30,7 @@ const t = {
 
 const obs = await startObsidian();
 console.log(`Obsidian is up on port ${obs.port}${obs.mobile ? " (mobile mode)" : ""}; root ${obs.root}`);
-const builtinProviders = await obs.eval("app.plugins.plugins.onyx.models.getProviders().map((p) => p.id)");
+const builtinProviders = await obs.eval("app.plugins.getPlugin('onyx-agent').models.getProviders().map((p) => p.id)");
 
 /**
  * Scenarios share one Obsidian, so each starts from the same state: the vault window, Settings closed, only the built-in
@@ -40,14 +40,14 @@ const builtinProviders = await obs.eval("app.plugins.plugins.onyx.models.getProv
 async function reset() {
 	await obs.tab("vault");
 	await obs.eval(`(async () => {
-		const p = app.plugins.plugins.onyx, builtin = new Set(${JSON.stringify(builtinProviders)});
+		const p = app.plugins.getPlugin('onyx-agent'), builtin = new Set(${JSON.stringify(builtinProviders)});
 		app.setting.close();
 		for (const provider of p.models.getProviders()) if (!builtin.has(provider.id)) p.models.deleteProvider(provider.id);
 		for (const { providerId } of await p.credentials.list()) await p.credentials.delete(providerId);
 		p.settings.defaultModel = undefined;
 		p.settings.defaultEffort = undefined;
 		await p.saveSettings();
-		await p.alfred.deleteHistory();
+		await p.chat.deleteHistory();
 		return true;
 	})()`);
 }

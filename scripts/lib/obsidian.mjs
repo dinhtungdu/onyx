@@ -41,7 +41,7 @@ export async function startObsidian(o = {}) {
 	const bin = o.obsidian ?? process.env.OBSIDIAN_BIN ?? join(homedir(), ".local/opt/obsidian-1.15.1-arm64/obsidian");
 	const config = join(root, "config");
 	const vault = join(root, "vault");
-	const plugin = join(vault, ".obsidian/plugins/onyx");
+	const plugin = join(vault, ".obsidian/plugins/onyx-agent");
 	const mobile = o.mobile ?? process.env.ONYX_E2E_MOBILE === "1";
 	const session = `onyx-${port}`;
 	mkdirSync(join(config, "obsidian"), { recursive: true });
@@ -146,8 +146,8 @@ export async function startObsidian(o = {}) {
 		await evaluate("app.plugins.loadManifests().then(() => true)");
 		// Restricted mode is `localStorage["enable-plugin-<vault id>"]`; setEnable(true) turns it off. No click needed.
 		await evaluate("app.plugins.setEnable(true).then(() => true)");
-		await evaluate('app.plugins.enablePlugin("onyx").then(() => true)');
-		for (let i = 0; !(await evaluate("!!app.plugins.plugins.onyx?.alfred")); i++) {
+		await evaluate('app.plugins.enablePlugin("onyx-agent").then(() => true)');
+		for (let i = 0; !(await evaluate("!!app.plugins.getPlugin('onyx-agent')?.chat")); i++) {
 			if (i > 60) throw new Error(`The Onyx plugin did not load. Node packages it asked for: ${JSON.stringify(mobile ? await evaluate("window.__nodeLoads").catch(() => "?") : "n/a")}\n${log.join("")}`);
 			await sleep(500);
 		}

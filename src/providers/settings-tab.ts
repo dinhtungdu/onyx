@@ -1,4 +1,4 @@
-// The Onyx settings tab (id "onyx"): the default model, then every provider in `plugin.models`, grouped as Connected and
+// The Onyx settings tab (id "onyx-agent"): the default model, then every provider in `plugin.models`, grouped as Connected and
 // Not configured. Nothing here is a fixed provider list. A provider opens its own page for sign-in, key and disconnect.
 import type { Provider } from "@earendil-works/pi-ai";
 import { PluginSettingTab, Setting, type App } from "obsidian";

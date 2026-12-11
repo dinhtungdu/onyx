@@ -1,5 +1,5 @@
 // "Default model for new chats" and "Effort": the models of connected providers, saved to `plugin.settings`.
-// The default applies to new chats only. `AlfredChat` reads it when it opens a conversation, so a chat that exists keeps its model.
+// The default applies to new chats only. `OnyxChat` reads it when it opens a conversation, so a chat that exists keeps its model.
 import { clampThinkingLevel, getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { Setting } from "obsidian";
 import type OnyxPlugin from "../main.ts";

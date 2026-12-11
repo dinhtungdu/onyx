@@ -20,7 +20,7 @@
 .onyx-providers .onyx-providers-flow button { align-self: flex-start; }
 .onyx-providers .onyx-providers-prompt button.onyx-providers-option { align-self: stretch; }
 
-/* Alfred chat view (src/chat) */
+/* Onyx chat view (src/chat) */
 .onyx-chat { display: flex; flex-direction: column; padding: 0; position: relative; }
 .onyx-chat .onyx-chat-scroll { flex: 1; overflow-y: auto; padding: 12px 12px 4px; display: flex; flex-direction: column; gap: 12px; user-select: text; }
 .onyx-chat .onyx-chat-turns { display: flex; flex-direction: column; gap: 16px; }
@@ -74,7 +74,7 @@
 .onyx-chat-picker .onyx-chat-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onyx-chat-picker .onyx-chat-pick-provider { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 
-/* Alfred chat on a phone. Only `.is-mobile` rules, so desktop keeps its look. */
+/* The chat on a phone. Only `.is-mobile` rules, so desktop keeps its look. */
 .onyx-chat .onyx-chat-bar { display: none; align-items: center; gap: 6px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--background-modifier-border); }
 .onyx-chat .onyx-chat-bar-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--font-ui-small); }
 /* A drawer hides the view header, so its menu button lives in the view itself. */
@@ -106,7 +106,7 @@
 .is-mobile .onyx-chat .onyx-chat-composer { align-items: flex-end; gap: 8px; padding: 8px 12px; }
 .is-mobile .onyx-chat .onyx-chat-input { min-height: 44px; max-height: 25vh; font-size: var(--font-ui-medium); padding: 10px 14px; border-radius: 22px; }
 .is-mobile .onyx-chat .onyx-chat-send { width: 44px; height: 44px; flex: 0 0 44px; }
-/* While Alfred works there is no streamed text on a phone, so the work row shows a spinner. */
+/* While Onyx works there is no streamed text on a phone, so the work row shows a spinner. */
 .is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--background-modifier-border-hover); border-top-color: var(--interactive-accent); border-radius: 50%; animation: onyx-spin 0.8s linear infinite; }
 @keyframes onyx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { animation: none; } }

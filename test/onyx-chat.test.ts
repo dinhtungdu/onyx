@@ -5,15 +5,15 @@ import { defineExtension, defineTool, UserEntry, AssistantEntry } from "@earendi
 import { obj, str } from "@earendil-works/pi-schema";
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { ALFRED_INSTRUCTIONS, AlfredChat } from "../src/engine/alfred.ts";
+import { ONYX_INSTRUCTIONS, OnyxChat } from "../src/engine/onyx-chat.ts";
 
 const ctx = (await import("@earendil-works/chord/context")).BACKGROUND_CONTEXT;
 let name: string;
 let n = 0;
-let chats: AlfredChat[] = [];
+let chats: OnyxChat[] = [];
 
 beforeEach(() => {
-	name = `onyx-alfred-test-${++n}`;
+	name = `onyx-chat-test-${++n}`;
 });
 afterEach(async () => {
 	await Promise.all(chats.map((c) => c.close().catch(() => {})));
@@ -25,14 +25,14 @@ function setup(faux: ReturnType<typeof fauxProvider>, connected = true) {
 	models.setProvider(faux.provider);
 	const model = { provider: "faux", modelId: faux.getModel().id };
 	const open = async (databaseName = name) => {
-		const chat = await AlfredChat.open({ databaseName, models, defaults: () => (connected ? { model } : {}) });
+		const chat = await OnyxChat.open({ databaseName, models, defaults: () => (connected ? { model } : {}) });
 		chats.push(chat);
 		return chat;
 	};
 	return { models, model, open };
 }
 
-async function entries(chat: AlfredChat) {
+async function entries(chat: OnyxChat) {
 	const view = await (await chat.conversation.watch(ctx)).value;
 	return view.entries;
 }
@@ -71,7 +71,7 @@ test("a turn with a tool call is answered and survives closing and reopening the
 	const last = (await entries(again)).at(-1)!;
 	expect(AssistantEntry.is(last)).toBe(true);
 	expect(JSON.stringify(last)).toContain("Done: echoed hi");
-	expect((await again.conversation.agent(ctx)).instructions).toBe(ALFRED_INSTRUCTIONS);
+	expect((await again.conversation.agent(ctx)).instructions).toBe(ONYX_INSTRUCTIONS);
 });
 
 test("stop keeps the partial answer, marked aborted, and retry continues the run", async () => {

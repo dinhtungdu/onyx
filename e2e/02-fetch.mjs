@@ -7,7 +7,7 @@ export default async function (obs, t) {
 	});
 	await t.step("the plugin's fetch gets a real 401 from api.openai.com with a fake key", async () => {
 		const r = await obs.eval(`(async () => {
-		  const p = app.plugins.plugins.onyx;
+		  const p = app.plugins.getPlugin('onyx-agent');
 		  const m = p.models.getModel("openai", "gpt-4o-mini") ?? p.models.getModels("openai")[0];
 		  const a = await p.models.complete(m, { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] }, { apiKey: "sk-fake" });
 		  return { stop: a.stopReason, err: a.errorMessage };
@@ -17,7 +17,7 @@ export default async function (obs, t) {
 	});
 	await t.step("OAuth flows load in the bundle: Copilot login reaches GitHub's device-code step", async () => {
 		const r = await obs.eval(`(async () => {
-		  const p = app.plugins.plugins.onyx, ac = new AbortController(), events = [];
+		  const p = app.plugins.getPlugin('onyx-agent'), ac = new AbortController(), events = [];
 		  const login = p.models.login("github-copilot", "oauth", { signal: ac.signal,
 		    prompt: async (q) => { events.push("prompt:" + q.type); return ""; },
 		    notify: (e) => { events.push(e.type); if (e.type === "device_code") ac.abort(); } }).catch(() => "ended");

@@ -1,4 +1,4 @@
-// Alfred's vault tools: list_files, search, read, write, edit and delete_note, plus the prompt sections that go with
+// Onyx's vault tools: list_files, search, read, write, edit and delete_note, plus the prompt sections that go with
 // them. Paths are vault-relative. Writes go through Obsidian (vault.process, vault.modify, fileManager.trashFile) so
 // open editors update and the user's trash setting applies. Listing, searching and reading use `vault.adapter`, which
 // works on desktop and Android and also sees hidden folders. No Node here; the symlink checks are in access.ts.

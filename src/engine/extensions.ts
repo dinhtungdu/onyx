@@ -1,5 +1,5 @@
-// The pi-durable extensions Alfred runs with: tools, prompt sections and hooks. They need Obsidian's `App`, so this is
-// a function of the app. Tests add more at runtime with `alfred.registry.install(...)`.
+// The pi-durable extensions Onyx runs with: tools, prompt sections and hooks. They need Obsidian's `App`, so this is
+// a function of the app. Tests add more at runtime with `chat.registry.install(...)`.
 import type { Extension } from "@earendil-works/pi-durable";
 import type { App } from "obsidian";
 import { VaultAccess } from "./tools/access.ts";

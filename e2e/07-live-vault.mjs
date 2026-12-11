@@ -17,15 +17,15 @@ export default async function (obs, t) {
 	try {
 		await t.step("a Copilot model creates a note and links it from another note", async () => {
 			const r = await obs.eval(`(async () => {
-			  const p = app.plugins.plugins.onyx, { ctx } = p.test;
+			  const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test;
 			  await p.models.refresh({ providers: ["github-copilot"] }).catch(() => {});
 			  const avail = await p.models.getAvailable("github-copilot");
 			  const cheap = avail.find((m) => /haiku/i.test(m.id)) ?? avail.find((m) => /mini|flash|nano/i.test(m.id)) ?? avail[0];
 			  if (!cheap) return { error: "no available github-copilot model" };
-			  await p.alfred.setModel({ provider: "github-copilot", modelId: cheap.id });
+			  await p.chat.setModel({ provider: "github-copilot", modelId: cheap.id });
 			  const ask = "Create a note called Evening wind-down in a new folder called Rituals with three short bullet points for winding down in the evening. Then add a link to it at the end of the Small rituals note.";
-			  const s = await (await p.alfred.send(ask)).wait(ctx);
-			  const view = await p.alfred.conversation.context(ctx);
+			  const s = await (await p.chat.send(ask)).wait(ctx);
+			  const view = await p.chat.conversation.context(ctx);
 			  const calls = view.messages.filter((m) => m.role === "assistant").flatMap((m) => m.content.filter((c) => c.type === "toolCall").map((c) => c.name + " " + JSON.stringify(c.arguments).slice(0, 160)));
 			  const last = view.messages.filter((m) => m.role === "assistant").at(-1);
 			  return { model: cheap.id, status: s.status, calls, answer: last.content.filter((c) => c.type === "text").map((c) => c.text).join("") };

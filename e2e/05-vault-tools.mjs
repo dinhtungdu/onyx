@@ -1,27 +1,27 @@
-// Alfred's vault tools and skills in real Obsidian. A faux model calls each tool; the checks read the real results,
+// Onyx's vault tools and skills in real Obsidian. A faux model calls each tool; the checks read the real results,
 // the real files, the open editor and the system prompt the model got.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SETUP = `(() => {
-  const p = app.plugins.plugins.onyx, { piAi } = p.test;
+  const p = app.plugins.getPlugin('onyx-agent'), { piAi } = p.test;
   const faux = piAi.fauxProvider({ tokensPerSecond: 2000 });
   p.models.setProvider(faux.provider);
   window.__faux = faux;
   window.__turn = async (name, args, final) => {
-    const p = app.plugins.plugins.onyx, { piAi, ctx } = p.test;
-    const results = async () => (await p.alfred.conversation.context(ctx)).messages.filter((m) => m.role === "toolResult");
+    const p = app.plugins.getPlugin('onyx-agent'), { piAi, ctx } = p.test;
+    const results = async () => (await p.chat.conversation.context(ctx)).messages.filter((m) => m.role === "toolResult");
     const before = (await results()).length;
     faux.setResponses([piAi.fauxAssistantMessage([piAi.fauxToolCall(name, args)], { stopReason: "toolUse" }), piAi.fauxAssistantMessage([piAi.fauxText(final ?? "ok")])]);
-    await p.alfred.setModel({ provider: "faux", modelId: faux.getModel().id });
-    const s = await (await p.alfred.send("go")).wait(ctx);
+    await p.chat.setModel({ provider: "faux", modelId: faux.getModel().id });
+    const s = await (await p.chat.send("go")).wait(ctx);
     const out = (await results()).slice(before).map((m) => ({ name: m.toolName, error: !!m.isError, text: m.content.filter((c) => c.type === "text").map((c) => c.text).join("") }));
     return { status: s.status, result: out[0] };
   };
   window.__prompt = async () => {
-    const p = app.plugins.plugins.onyx, { ctx } = p.test;
+    const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test;
     const sections = {};
-    for (const m of (await p.alfred.conversation.context(ctx)).messages) if (m.role === "system") Object.assign(sections, m.sections);
+    for (const m of (await p.chat.conversation.context(ctx)).messages) if (m.role === "system") Object.assign(sections, m.sections);
     return sections;
   };
   return true;
@@ -45,8 +45,8 @@ export default async function (obs, t) {
 	};
 	const fileOf = (rel) => join(obs.vault, rel);
 	const reload = async () => {
-		await obs.eval(`(async () => { await app.plugins.disablePlugin("onyx"); await app.plugins.enablePlugin("onyx"); return true; })()`);
-		for (let i = 0; !(await obs.eval("!!app.plugins.plugins.onyx?.alfred")); i++) {
+		await obs.eval(`(async () => { await app.plugins.disablePlugin("onyx-agent"); await app.plugins.enablePlugin("onyx-agent"); return true; })()`);
+		for (let i = 0; !(await obs.eval("!!app.plugins.getPlugin('onyx-agent')?.chat")); i++) {
 			t.check(i < 40, "plugin did not come back");
 			await new Promise((r) => setTimeout(r, 250));
 		}
@@ -70,7 +70,7 @@ export default async function (obs, t) {
 		t.check(s["vault-conventions"].includes("[[Note name]]"), "conventions miss wiki links");
 		t.check(s.skills.includes("- weekly-review: Sum up the week from the notes. Use when the user asks for a weekly review or what happened this week. (.agents/skills/weekly-review/SKILL.md)"), `catalog: ${s.skills}`);
 		t.check(!s.skills.includes("bad-skill") && !s.skills.includes("Bad_Name"), "an invalid skill is in the catalog");
-		t.check(s.instructions.includes("You are Alfred"), "instructions missing");
+		t.check(s.instructions.includes("You are Onyx"), "instructions missing");
 		t.check(!JSON.stringify(s).includes("WEEKLY-REVIEW-SKILL-BODY") && !s["loaded-skills"], "a skill body is in the prompt before load_skill");
 		t.log("sections:", Object.keys(s).join(", "));
 	});
@@ -237,15 +237,15 @@ export default async function (obs, t) {
 	});
 
 	await t.step("a loaded skill survives a compaction", async () => {
-		const before = await obs.eval(`(async () => { const p = app.plugins.plugins.onyx, { ctx } = p.test; return (await p.alfred.conversation.context(ctx)).messages.length; })()`);
+		const before = await obs.eval(`(async () => { const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test; return (await p.chat.conversation.context(ctx)).messages.length; })()`);
 		await obs.eval(`(async () => {
-		  const p = app.plugins.plugins.onyx, { piAi, ctx } = p.test;
+		  const p = app.plugins.getPlugin('onyx-agent'), { piAi, ctx } = p.test;
 		  window.__faux.setResponses([piAi.fauxAssistantMessage([piAi.fauxText("## Summary\\nThe user explored the vault and loaded a skill.")])]);
-		  await p.alfred.conversation.compact(undefined, ctx);
-		  await p.alfred.conversation.waitForIdle(ctx);
+		  await p.chat.conversation.compact(undefined, ctx);
+		  await p.chat.conversation.waitForIdle(ctx);
 		  return true;
 		})()`);
-		const after = await obs.eval(`(async () => { const p = app.plugins.plugins.onyx, { ctx } = p.test; const v = await p.alfred.conversation.context(ctx); return { n: v.messages.length, kinds: v.entries.map((e) => e.kind) }; })()`);
+		const after = await obs.eval(`(async () => { const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test; const v = await p.chat.conversation.context(ctx); return { n: v.messages.length, kinds: v.entries.map((e) => e.kind) }; })()`);
 		t.check(after.kinds.includes("pi.compaction"), `no compaction happened: ${after.kinds}`);
 		t.check(after.n < before, `the context did not shrink: ${before} -> ${after.n}`);
 		await T("list_files", { path: "Ideas" }, "after compaction");

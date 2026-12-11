@@ -1,8 +1,8 @@
 {
-  "name": "onyx",
+  "name": "onyx-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "Onyx: a durable Alfred agent chat for Obsidian",
+  "description": "Onyx Agent: an ongoing AI chat for Obsidian",
   "type": "module",
   "scripts": {
     "build": "node esbuild.config.mjs",

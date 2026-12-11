@@ -5,7 +5,7 @@
 export default async function (obs, t) {
 	await t.step(obs.mobile ? "mobile mode: the plugin's require refuses Node and Electron, and each try is recorded" : "desktop: the plugin's require loads Node", async () => {
 		const r = await obs.eval(`(() => {
-		  const { requireNode } = app.plugins.plugins.onyx.test;
+		  const { requireNode } = app.plugins.getPlugin('onyx-agent').test;
 		  const out = {};
 		  for (const name of ["node:os", "fs", "electron"]) { try { out[name] = requireNode(name) ? "loaded" : "null"; } catch (e) { out[name] = "threw"; } }
 		  return { out };

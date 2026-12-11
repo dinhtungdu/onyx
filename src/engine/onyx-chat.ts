@@ -1,4 +1,4 @@
-// The engine's contract with the chat view, settings and vault tools: one durable Alfred conversation per vault.
+// The engine's contract with the chat view, settings and vault tools: one durable conversation per vault.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import {
@@ -16,11 +16,11 @@ import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 
 const ctx = BACKGROUND_CONTEXT;
 
-/** Adapted from Markup's Alfred, without its capture sentence. */
-export const ALFRED_INSTRUCTIONS =
-	"You are Alfred, the user's ongoing assistant for this vault. This is one continuous conversation, not a chat tied to a note or date. Use relevant vault skills, read existing notes for context, and organize or update the appropriate notes. Do not default to a daily note. Ask when intent is unclear. Use earlier conversation context and the user's corrections and preferences to improve future responses.";
+/** Adapted from Markup's chat, without its capture sentence. */
+export const ONYX_INSTRUCTIONS =
+	"You are Onyx, the user's ongoing assistant for this vault. This is one continuous conversation, not a chat tied to a note or date. Use relevant vault skills, read existing notes for context, and organize or update the appropriate notes. Do not default to a daily note. Ask when intent is unclear. Use earlier conversation context and the user's corrections and preferences to improve future responses.";
 
-export interface AlfredOptions {
+export interface OnyxChatOptions {
 	/**
 	 * The IndexedDB database name. Every vault on a desktop shares one IndexedDB origin, so it must be unique per vault.
 	 * IndexedDB is the app's own data, outside the vault, so cloud sync never copies it.
@@ -30,7 +30,7 @@ export interface AlfredOptions {
 	models: Models;
 	/** What a new chat starts with. Read on demand, so a settings change applies to the next new chat. */
 	defaults: () => { model?: ModelRef; effort?: ModelThinkingLevel };
-	/** Tools and prompt sections Alfred starts with. Tests install more with `registry.install`. */
+	/** Tools and prompt sections Onyx starts with. Tests install more with `registry.install`. */
 	extensions?: readonly Extension[];
 	onReport?: HarnessOptions["onReport"];
 }
@@ -38,20 +38,20 @@ export interface AlfredOptions {
 // A plugin that is disabled and enabled again opens the same database before the old harness finished closing.
 const closing: Map<string, Promise<void>> = ((globalThis as any)[Symbol.for("onyx.closing")] ??= new Map());
 
-export class AlfredChat {
-	/** Extensions Alfred runs with. Starts with `options.extensions`; tests install more. */
+export class OnyxChat {
+	/** Extensions Onyx runs with. Starts with `options.extensions`; tests install more. */
 	readonly registry: Registry;
 	private harness!: Harness;
 	private conv!: Conversation;
 	private readonly listeners = new Set<() => void>();
 
-	private constructor(private readonly options: AlfredOptions) {
+	private constructor(private readonly options: OnyxChatOptions) {
 		this.registry = createRegistry();
 		for (const extension of options.extensions ?? []) this.registry.install(extension);
 	}
 
-	static async open(options: AlfredOptions): Promise<AlfredChat> {
-		const chat = new AlfredChat(options);
+	static async open(options: OnyxChatOptions): Promise<OnyxChat> {
+		const chat = new OnyxChat(options);
 		await chat.openHarness();
 		return chat;
 	}
@@ -115,7 +115,7 @@ export class AlfredChat {
 		);
 		const first = await this.pickModel();
 		this.conv = await this.harness.root(ctx, {
-			agent: { ...(first ? { model: first.model } : {}), ...(first?.effort ? { thinkingLevel: first.effort } : {}), instructions: ALFRED_INSTRUCTIONS },
+			agent: { ...(first ? { model: first.model } : {}), ...(first?.effort ? { thinkingLevel: first.effort } : {}), instructions: ONYX_INSTRUCTIONS },
 		});
 		this.harness.resume();
 	}

@@ -1,7 +1,7 @@
 import { Notice, Plugin, type App } from "obsidian";
 import { LocalCredentialStore } from "./engine/credentials.ts";
 import { registerChat } from "./chat/index.ts";
-import { AlfredChat } from "./engine/alfred.ts";
+import { OnyxChat } from "./engine/onyx-chat.ts";
 import { createExtensions } from "./engine/extensions.ts";
 import { createOnyxModels } from "./engine/models.ts";
 import { OnyxSettingTab } from "./providers/settings-tab.ts";
@@ -12,16 +12,16 @@ export default class OnyxPlugin extends Plugin {
 	readonly credentials = new LocalCredentialStore(this.app);
 	/** Every provider, login and model list. The settings tab and the chat view share it. */
 	readonly models = createOnyxModels(this.credentials);
-	/** The vault's durable Alfred chat. Set before `onload` returns. */
-	alfred!: AlfredChat;
+	/** The vault's durable chat. Set before `onload` returns. */
+	chat!: OnyxChat;
 
 	async onload() {
 		// Ask the browser to keep the chat when storage runs low. Not awaited: the answer does not change what we do.
 		void navigator.storage?.persist?.();
 		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
 		try {
-			this.alfred = await AlfredChat.open({
-				databaseName: `onyx-alfred-${this.vaultId()}`,
+			this.chat = await OnyxChat.open({
+				databaseName: `onyx-chat-${this.vaultId()}`,
 				models: this.models,
 				defaults: () => ({ model: this.settings.defaultModel, effort: this.settings.defaultEffort }),
 				extensions: createExtensions(this.app),
@@ -37,7 +37,7 @@ export default class OnyxPlugin extends Plugin {
 	}
 
 	onunload() {
-		void this.alfred?.close();
+		void this.chat?.close();
 	}
 
 	async saveSettings() {

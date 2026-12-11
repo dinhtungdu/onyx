@@ -1,4 +1,4 @@
-// The Alfred side panel: the transcript, the composer and the header menu, all drawn from `alfred.conversation.watch`.
+// The Onyx side panel: the transcript, the composer and the header menu, all drawn from `chat.conversation.watch`.
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
@@ -9,7 +9,7 @@ import { ConfirmDelete, label, ModelPicker } from "./dialogs.ts";
 import { project, type ChatSource, type ChatState, type ChatTurn } from "./project.ts";
 import { KeyedList, turnRow } from "./turn.ts";
 
-export const VIEW_TYPE = "onyx-alfred";
+export const VIEW_TYPE = "onyx-chat";
 /** About 25 redraws a second while text streams. */
 const REDRAW_MS = 40;
 const MAX_INPUT_HEIGHT = 160;
@@ -17,7 +17,7 @@ const MAX_INPUT_HEIGHT = 160;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export class AlfredView extends ItemView {
+export class OnyxView extends ItemView {
 	private scroller!: HTMLElement;
 	private barModel!: HTMLElement;
 	private earlier!: HTMLButtonElement;
@@ -57,7 +57,7 @@ export class AlfredView extends ItemView {
 		return VIEW_TYPE;
 	}
 	getDisplayText() {
-		return "Alfred";
+		return "Onyx";
 	}
 	getIcon() {
 		return "bot";
@@ -71,12 +71,12 @@ export class AlfredView extends ItemView {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("onyx-chat");
-		this.addAction("ellipsis", "Alfred menu", (evt) => this.openMenu(evt));
+		this.addAction("ellipsis", "Onyx menu", (evt) => this.openMenu(evt));
 
-		// A phone drawer hides the view header, and the Alfred menu with it, so the view has its own copy of the menu button (CSS shows it only in a drawer).
+		// A phone drawer hides the view header, and the Onyx menu with it, so the view has its own copy of the menu button (CSS shows it only in a drawer).
 		const bar = root.createDiv({ cls: "onyx-chat-bar" });
 		this.barModel = bar.createDiv({ cls: "onyx-chat-bar-model" });
-		const menuButton = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Alfred menu" } });
+		const menuButton = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Onyx menu" } });
 		setIcon(menuButton, "ellipsis");
 		menuButton.addEventListener("click", (evt) => this.openMenu(evt));
 
@@ -96,7 +96,7 @@ export class AlfredView extends ItemView {
 		this.card.createEl("button", { cls: "mod-cta", text: "Connect a Provider" }).addEventListener("click", () => {
 			const setting = (this.app as unknown as { setting: { open(): void; openTabById(id: string): void } }).setting;
 			setting.open();
-			setting.openTabById("onyx");
+			setting.openTabById("onyx-agent");
 		});
 
 		const composer = root.createDiv({ cls: "onyx-chat-composer" });
@@ -139,7 +139,7 @@ export class AlfredView extends ItemView {
 		});
 		this.button.addEventListener("click", () => void (this.state?.busy && !this.input.value.trim() ? this.stop() : this.submit()));
 
-		this.register(this.plugin.alfred.onReopen(() => void this.attach()));
+		this.register(this.plugin.chat.onReopen(() => void this.attach()));
 		this.registerEvent((this.app.workspace as unknown as Events).on("onyx:providers-changed", () => void this.refreshModels()));
 		// The on-screen keyboard resizes the view. Stay on the newest message while it does.
 		const resize = new ResizeObserver(() => this.following && this.scrollToBottom());
@@ -162,7 +162,7 @@ export class AlfredView extends ItemView {
 	private async attach() {
 		const mine = ++this.generation;
 		await this.watch?.stop();
-		const conversation = this.plugin.alfred.conversation;
+		const conversation = this.plugin.chat.conversation;
 		const transcript = new ConversationTranscript((query, limit, c) => conversation.entries(query, limit, undefined, c));
 		const watch = await conversation.watch(ctx);
 		if (mine !== this.generation) return void watch.stop();
@@ -243,7 +243,7 @@ export class AlfredView extends ItemView {
 		if (connected === false) this.cardText.setText(this.connectText());
 
 		const model = this.currentModel();
-		this.barModel.setText(model ? `${label(model)} · ${this.providerName(model.provider)}` : (state?.model?.modelId ?? "Alfred"));
+		this.barModel.setText(model ? `${label(model)} · ${this.providerName(model.provider)}` : (state?.model?.modelId ?? "Onyx"));
 
 		const draft = this.input.value.trim();
 		const stop = busy && !draft;
@@ -281,7 +281,7 @@ export class AlfredView extends ItemView {
 
 	private connectText() {
 		const model = this.state?.model;
-		return this.available?.length && model ? `Connect ${this.providerName(model.provider)} or choose another model.` : "Connect a provider to start chatting with Alfred.";
+		return this.available?.length && model ? `Connect ${this.providerName(model.provider)} or choose another model.` : "Connect a provider to start chatting with Onyx.";
 	}
 
 	private currentModel(): Model<Api> | undefined {
@@ -298,7 +298,7 @@ export class AlfredView extends ItemView {
 		this.sendError = undefined;
 		this.following = true;
 		try {
-			await this.plugin.alfred.send(text);
+			await this.plugin.chat.send(text);
 			// A rejected send keeps the draft; an accepted one clears it unless the user already typed more.
 			if (this.input.value.trim() === text) this.input.value = "";
 			this.growInput();
@@ -312,7 +312,7 @@ export class AlfredView extends ItemView {
 
 	private async stop() {
 		try {
-			await this.plugin.alfred.stop();
+			await this.plugin.chat.stop();
 		} catch (error) {
 			this.sendError = `Could not stop the response: ${errorText(error)}`;
 			this.paint();
@@ -322,7 +322,7 @@ export class AlfredView extends ItemView {
 	private async retry() {
 		this.following = true;
 		try {
-			await this.plugin.alfred.retry();
+			await this.plugin.chat.retry();
 		} catch (error) {
 			this.sendError = `Could not retry: ${errorText(error)}`;
 			this.paint();
@@ -332,7 +332,7 @@ export class AlfredView extends ItemView {
 	private async chooseModel(model: Model<Api>) {
 		const effort = this.state?.effort as ModelThinkingLevel | undefined;
 		try {
-			await this.plugin.alfred.setModel({ provider: model.provider, modelId: model.id }, effort ? clampThinkingLevel(model, effort) : undefined);
+			await this.plugin.chat.setModel({ provider: model.provider, modelId: model.id }, effort ? clampThinkingLevel(model, effort) : undefined);
 		} catch (error) {
 			new Notice(`Could not switch models: ${errorText(error)}`);
 		}
@@ -342,7 +342,7 @@ export class AlfredView extends ItemView {
 		const ref = this.state?.model;
 		if (!ref) return;
 		try {
-			await this.plugin.alfred.setModel(ref, level);
+			await this.plugin.chat.setModel(ref, level);
 		} catch (error) {
 			new Notice(`Could not change the effort: ${errorText(error)}`);
 		}
@@ -397,7 +397,7 @@ export class AlfredView extends ItemView {
 				.setWarning(true)
 				.onClick(() =>
 					new ConfirmDelete(this.app, () => {
-						this.plugin.alfred.deleteHistory().catch((error) => new Notice(`Could not delete the chat: ${errorText(error)}`));
+						this.plugin.chat.deleteHistory().catch((error) => new Notice(`Could not delete the chat: ${errorText(error)}`));
 					}).open(),
 				),
 		);

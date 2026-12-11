@@ -21,7 +21,7 @@ export default async function (obs, t) {
 	try {
 		await t.step("a cheap Copilot model replies \"onyx\" through the platform fetch (Node on desktop, requestUrl in mobile mode)", async () => {
 			const r = await obs.eval(`(async () => {
-			  const p = app.plugins.plugins.onyx, { piAi } = p.test;
+			  const p = app.plugins.getPlugin('onyx-agent'), { piAi } = p.test;
 			  await p.models.refresh({ providers: ["github-copilot"] }).catch(() => {});
 			  const avail = await p.models.getAvailable("github-copilot");
 			  const cheap = avail.find((m) => /mini|haiku|flash|nano/i.test(m.id)) ?? avail[0];
@@ -36,7 +36,7 @@ export default async function (obs, t) {
 		// all arrive together. Logged, not asserted for desktop, because the spread depends on the provider's speed.
 		await t.step("the answer streams on desktop and arrives whole in mobile mode", async () => {
 			const r = await obs.eval(`(async () => {
-			  const p = app.plugins.plugins.onyx;
+			  const p = app.plugins.getPlugin('onyx-agent');
 			  const avail = await p.models.getAvailable("github-copilot");
 			  const cheap = avail.find((m) => /mini|haiku|flash|nano/i.test(m.id)) ?? avail[0];
 			  const times = [], t0 = performance.now();
@@ -47,26 +47,26 @@ export default async function (obs, t) {
 			t.log(`${obs.mobile ? "mobile mode" : "desktop"}: ${r.deltas} text deltas, first at ${r.firstMs} ms, last at ${r.lastMs} ms (spread ${r.lastMs - r.firstMs} ms)`);
 			t.check(r.deltas > 0, `no text deltas: ${JSON.stringify(r)}`);
 		});
-		await t.step("the same model answers in the durable Alfred chat", async () => {
+		await t.step("the same model answers in the durable chat", async () => {
 			const r = await obs.eval(`(async () => {
-			  const p = app.plugins.plugins.onyx, { ctx } = p.test;
+			  const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test;
 			  const avail = await p.models.getAvailable("github-copilot");
 			  const cheap = avail.find((m) => /mini|haiku|flash|nano/i.test(m.id)) ?? avail[0];
-			  await p.alfred.setModel({ provider: "github-copilot", modelId: cheap.id });
-			  const s = await (await p.alfred.send("Reply with the single word: onyx")).wait(ctx);
-			  const view = await (await p.alfred.conversation.watch(ctx)).value;
+			  await p.chat.setModel({ provider: "github-copilot", modelId: cheap.id });
+			  const s = await (await p.chat.send("Reply with the single word: onyx")).wait(ctx);
+			  const view = await (await p.chat.conversation.watch(ctx)).value;
 			  const last = view.entries.filter((e) => e.kind === "pi.assistant").at(-1);
 			  return { status: s.status, text: JSON.stringify(last?.model?.[0]?.content ?? "") };
 			})()`);
 			t.log("chat answer:", r.text.slice(0, 120));
 			t.check(r.status === "done" && /onyx/i.test(r.text), JSON.stringify(r));
 		});
-		await t.step("the Alfred chat view shows the live answer, at phone width", async () => {
+		await t.step("the Onyx chat view shows the live answer, at phone width", async () => {
 			const viewport = (w, h) => run("agent-browser", ["--session", `onyx-${obs.port}`, "--cdp", String(obs.port), "set", "viewport", String(w), String(h)]).catch(() => {});
 			await viewport(390, 844);
-			await obs.eval(`(() => { app.commands.executeCommandById("onyx:ask-alfred"); app.workspace.rightSplit.expand(); return true; })()`);
+			await obs.eval(`(() => { app.commands.executeCommandById("onyx-agent:open-onyx"); app.workspace.rightSplit.expand(); return true; })()`);
 			await new Promise((r) => setTimeout(r, 1500));
-			const text = await obs.eval(`document.querySelector(".workspace-leaf-content[data-type='onyx-alfred']")?.innerText ?? ""`);
+			const text = await obs.eval(`document.querySelector(".workspace-leaf-content[data-type='onyx-chat']")?.innerText ?? ""`);
 			await obs.screenshot(obs.mobile ? "03-live-chat-mobile-mode" : "03-live-chat");
 			await viewport(1280, 800);
 			t.check(/onyx/i.test(text), "the chat view does not show the answer");

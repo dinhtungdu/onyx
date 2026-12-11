@@ -1,5 +1,5 @@
-// The Alfred chat view in real Obsidian, driven by a scripted faux model. Every state is drawn, checked in the DOM and
-// screenshotted at sidebar width (in mobile mode, at 390x844 with Alfred in the right drawer): no provider, empty, streaming with work open, finished with markdown and a wiki link,
+// The Onyx chat view in real Obsidian, driven by a scripted faux model. Every state is drawn, checked in the DOM and
+// screenshotted at sidebar width (in mobile mode, at 390x844 with Onyx in the right drawer): no provider, empty, streaming with work open, finished with markdown and a wiki link,
 // a queued message, stopped with Retry, a model error, the model picker, the delete confirm, and history after a reload.
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -7,10 +7,10 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const VIEW = ".workspace-leaf-content[data-type='onyx-alfred']";
+const VIEW = ".workspace-leaf-content[data-type='onyx-chat']";
 
 const SETUP = `(() => {
-  const p = app.plugins.plugins.onyx, { piAi, piDurable, piSchema } = p.test;
+  const p = app.plugins.getPlugin('onyx-agent'), { piAi, piDurable, piSchema } = p.test;
   const many = Array.from({ length: 40 }, (_, i) => ({ id: "model-" + String(i + 1).padStart(2, "0"), name: "Model " + (i + 1), reasoning: i % 2 === 0 }));
   // On a phone answers arrive whole, as through requestUrl: no streaming, and a delay before each reply (see __reply).
   const rate = app.isMobile ? undefined : 14;
@@ -20,7 +20,7 @@ const SETUP = `(() => {
   window.__reply = (message, ms) => app.isMobile ? async () => { await new Promise((r) => setTimeout(r, ms)); return message; } : message;
   window.__connect = () => { p.models.setProvider(faux.provider); p.models.setProvider(other.provider); app.workspace.trigger("onyx:providers-changed"); return true; };
   window.__disconnect = () => { p.models.deleteProvider("faux"); p.models.deleteProvider("faux-two"); app.workspace.trigger("onyx:providers-changed"); return true; };
-  p.alfred.registry.install(piDurable.defineExtension({ name: "e2e-chat", tools: [piDurable.defineTool({
+  p.chat.registry.install(piDurable.defineExtension({ name: "e2e-chat", tools: [piDurable.defineTool({
     name: "test_echo", description: "Echo text back", parameters: piSchema.obj({ text: piSchema.str() }),
     async execute(args) { await new Promise((r) => setTimeout(r, 800)); return { output: [{ type: "text", text: "echoed " + args.text }] }; },
   })] }));
@@ -41,7 +41,7 @@ export default async function (obs, t) {
 		await run("agent-browser", ["--session", `onyx-${obs.port}`, "--cdp", String(obs.port), "screenshot", selector, join(obs.shots, `chat-${name}.png`)]);
 	};
 	const shotAll = (name) => obs.screenshot(`chat-${name}`);
-	const faux = (js) => obs.eval(`(async () => { const p = app.plugins.plugins.onyx, f = window.__faux, { piAi } = p.test; ${js} return true; })()`);
+	const faux = (js) => obs.eval(`(async () => { const p = app.plugins.getPlugin('onyx-agent'), f = window.__faux, { piAi } = p.test; ${js} return true; })()`);
 	const type = (text) => dom(`(() => { const i = root.querySelector(".onyx-chat-input"); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event("input")); return true; })()`);
 	/** The send button, which is how a phone sends (Enter there adds a newline). */
 	const clickSend = () => dom(`(() => { root.querySelector(".onyx-chat-send").click(); return true; })()`);
@@ -50,13 +50,13 @@ export default async function (obs, t) {
 	const clickMenu = (title) => obs.eval(`(() => { const item = [...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.startsWith(${JSON.stringify(title)})); if (!item) return false; item.click(); return true; })()`);
 	const openMenu = async () => {
 		// A phone drawer hides the view header, so the menu button is in the view itself.
-		await dom(`(() => { ${mobile ? `root.querySelector(".onyx-chat-bar button")` : `root.closest(".workspace-leaf").querySelector(".view-action[aria-label='Alfred menu']")`}.click(); return true; })()`);
+		await dom(`(() => { ${mobile ? `root.querySelector(".onyx-chat-bar button")` : `root.closest(".workspace-leaf").querySelector(".view-action[aria-label='Onyx menu']")`}.click(); return true; })()`);
 		await sleep(300);
 	};
 	/** On a phone the drawer is not always still open after something else took the screen. */
 	const ensureDrawer = async () => {
 		if (!mobile || !(await obs.eval(`app.workspace.rightSplit.collapsed`))) return;
-		await obs.eval(`app.commands.executeCommandById("onyx:ask-alfred")`);
+		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await sleep(800);
 	};
 	const closeMenu = async () => {
@@ -68,15 +68,15 @@ export default async function (obs, t) {
 
 	await t.step("no provider connected: the Connect a Provider card, and its button opens Onyx settings", async () => {
 		await obs.eval(SETUP);
-		const none = await obs.eval(`app.plugins.plugins.onyx.models.getAvailable().then((m) => m.length)`);
+		const none = await obs.eval(`app.plugins.getPlugin('onyx-agent').models.getAvailable().then((m) => m.length)`);
 		t.check(none === 0, `a provider is already connected (${none} models); the test needs none`);
 		if (mobile) {
 			await sleep(500);
 			await shotAll("00-before-opening");
 		}
-		await obs.eval(`app.commands.executeCommandById("onyx:ask-alfred")`);
+		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await waitFor(`root && root.querySelector(".onyx-chat-connect")?.style.display !== "none"`, "the Connect card");
-		const r = await dom(`({ card: root.querySelector(".onyx-chat-connect").style.display !== "none", text: root.querySelector(".onyx-chat-connect-text").textContent, side: !!root.closest(${JSON.stringify(mobile ? ".workspace-drawer.mod-right" : ".mod-right-split")}), views: app.workspace.getLeavesOfType("onyx-alfred").length, send: root.querySelector(".onyx-chat-send").disabled, focused: document.activeElement === root.querySelector(".onyx-chat-input") })`);
+		const r = await dom(`({ card: root.querySelector(".onyx-chat-connect").style.display !== "none", text: root.querySelector(".onyx-chat-connect-text").textContent, side: !!root.closest(${JSON.stringify(mobile ? ".workspace-drawer.mod-right" : ".mod-right-split")}), views: app.workspace.getLeavesOfType("onyx-chat").length, send: root.querySelector(".onyx-chat-send").disabled, focused: document.activeElement === root.querySelector(".onyx-chat-input") })`);
 		t.check(r.card && r.side && r.views === 1 && r.send, `unexpected ${JSON.stringify(r)}`);
 		// On a phone, opening must not raise the keyboard.
 		t.check(r.focused === !mobile, `composer focus is ${r.focused}`);
@@ -91,11 +91,11 @@ export default async function (obs, t) {
 		await sleep(mobile ? 1000 : 500); // the settings sheet finishes sliding up
 		await obs.screenshot("chat-02-connect-opens-settings");
 		await obs.tab("t1");
-		t.check(tab === "onyx", `settings tab is ${tab}`);
+		t.check(tab === "onyx-agent", `settings tab is ${tab}`);
 		await obs.eval(`(() => { app.setting.close(); return true; })()`);
 		if (mobile) await sleep(1000); // the settings sheet finishes sliding down
-		await obs.eval(`app.commands.executeCommandById("onyx:ask-alfred")`);
-		const views = await obs.eval(`app.workspace.getLeavesOfType("onyx-alfred").length`);
+		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
+		const views = await obs.eval(`app.workspace.getLeavesOfType("onyx-chat").length`);
 		t.check(views === 1, `the command made ${views} views`);
 	});
 
@@ -113,11 +113,11 @@ export default async function (obs, t) {
 		await faux(`f.setResponses([
 		  window.__reply(piAi.fauxAssistantMessage([piAi.fauxThinking("The user wants a summary. I should echo a test string first."), piAi.fauxText("Checking with a tool."), piAi.fauxToolCall("test_echo", { text: "onyx" })], { stopReason: "toolUse" }), 2500),
 		  window.__reply(piAi.fauxAssistantMessage([piAi.fauxText("Here is what I found:\\n\\n- It opens with [[Welcome to Markup]]\\n- See also [[Small rituals]]\\n\\nThe tool said **echoed onyx**.${mobile ? ` A long path: ${longPath}\\n\\n${code}` : ""}")]), 4000),
-		]); await p.alfred.setModel({ provider: "faux", modelId: "model-01" });`);
+		]); await p.chat.setModel({ provider: "faux", modelId: "model-01" });`);
 		await type("Summarize my welcome note");
 		await send();
 		if (mobile) {
-			// No streamed text on a phone: the work row says Alfred is working, with a spinner and nothing else yet.
+			// No streamed text on a phone: the work row says Onyx is working, with a spinner and nothing else yet.
 			await waitFor(`root.querySelector(".onyx-chat-work.is-working")`, "the working row");
 			const w = await dom(`({ title: root.querySelector(".onyx-chat-work-title").textContent, spinner: getComputedStyle(root.querySelector(".onyx-chat-work-title"), "::before").animationName, answer: root.querySelector(".onyx-chat-answer").textContent })`);
 			t.check(w.title === "Working…" && w.spinner === "onyx-spin" && w.answer === "", JSON.stringify(w));
@@ -175,9 +175,9 @@ export default async function (obs, t) {
 		t.check(open === "Welcome to Markup", `active note is ${open}`);
 		await shotAll("08-link-opened-note");
 		if (mobile) {
-			// The drawer closes behind the note, as for any link in a phone drawer. Open Alfred again for the next steps.
+			// The drawer closes behind the note, as for any link in a phone drawer. Open Onyx again for the next steps.
 			t.check(await obs.eval(`app.workspace.rightSplit.collapsed`), "the drawer should close when a link opens a note");
-			await obs.eval(`app.commands.executeCommandById("onyx:ask-alfred")`);
+			await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 			await sleep(800);
 		}
 	});
@@ -259,7 +259,7 @@ export default async function (obs, t) {
 	});
 
 	await t.step("a rejected send keeps the draft", async () => {
-		await obs.eval(`(() => { const a = app.plugins.plugins.onyx.alfred, real = a.send.bind(a); window.__realSend = real; a.send = async () => { throw new Error("disk is full (e2e)"); }; return true; })()`);
+		await obs.eval(`(() => { const a = app.plugins.getPlugin('onyx-agent').chat, real = a.send.bind(a); window.__realSend = real; a.send = async () => { throw new Error("disk is full (e2e)"); }; return true; })()`);
 		await type("keep me");
 		await send();
 		await waitFor(`root.querySelector(".onyx-chat-notice-text").textContent.includes("Could not send")`, "the send error");
@@ -268,7 +268,7 @@ export default async function (obs, t) {
 		const seen = await dom(`(() => { const n = root.querySelector(".onyx-chat-notice").getBoundingClientRect(), s = root.querySelector(".onyx-chat-scroll").getBoundingClientRect(); return n.top >= s.top && n.bottom <= s.bottom + 1; })()`);
 		t.check(seen, "the send error is out of sight below the messages");
 		await shotEl("13-send-rejected");
-		await obs.eval(`(() => { app.plugins.plugins.onyx.alfred.send = window.__realSend; return true; })()`);
+		await obs.eval(`(() => { app.plugins.getPlugin('onyx-agent').chat.send = window.__realSend; return true; })()`);
 		await type("");
 	});
 
@@ -298,7 +298,7 @@ export default async function (obs, t) {
 		await shotAll("17-model-picker-search");
 		await obs.eval(`(() => { document.querySelector(".onyx-chat-pick").click(); return true; })()`);
 		await sleep(600);
-		const agent = await obs.eval(`app.plugins.plugins.onyx.alfred.conversation.agent(app.plugins.plugins.onyx.test.ctx).then((a) => ({ model: a.model, level: a.thinkingLevel }))`);
+		const agent = await obs.eval(`app.plugins.getPlugin('onyx-agent').chat.conversation.agent(app.plugins.getPlugin('onyx-agent').test.ctx).then((a) => ({ model: a.model, level: a.thinkingLevel }))`);
 		t.check(agent.model?.provider === "faux-two" && agent.model.modelId === "big", `agent: ${JSON.stringify(agent)}`);
 
 		await openMenu();
@@ -309,13 +309,13 @@ export default async function (obs, t) {
 		t.check(levels.includes("High") && levels.includes("Low"), `effort levels: ${levels}`);
 		t.check(await clickMenu("High"), "no High item");
 		await sleep(500);
-		const level = await obs.eval(`app.plugins.plugins.onyx.alfred.conversation.agent(app.plugins.plugins.onyx.test.ctx).then((a) => a.thinkingLevel)`);
+		const level = await obs.eval(`app.plugins.getPlugin('onyx-agent').chat.conversation.agent(app.plugins.getPlugin('onyx-agent').test.ctx).then((a) => a.thinkingLevel)`);
 		t.check(level === "high", `effort is ${level}`);
 
 		await openMenu();
 		t.check(await clickMenu("Use Big for new chats"), "no 'Use Big for new chats' item");
 		await sleep(500);
-		const saved = await obs.eval(`({ ...app.plugins.plugins.onyx.settings })`);
+		const saved = await obs.eval(`({ ...app.plugins.getPlugin('onyx-agent').settings })`);
 		t.check(saved.defaultModel?.modelId === "big" && saved.defaultEffort === "high", JSON.stringify(saved));
 		await openMenu();
 		const again = await obs.eval(`[...document.querySelectorAll(".menu .menu-item")].find((m) => m.textContent.startsWith("Use Big"))?.classList.contains("is-disabled")`);
@@ -334,14 +334,14 @@ export default async function (obs, t) {
 
 	await t.step("disable and enable the plugin: the chat view comes back with the history", async () => {
 		const before = await dom(`root.querySelectorAll(".onyx-chat-turn").length`);
-		await obs.eval(`(async () => { await app.plugins.disablePlugin("onyx"); await app.plugins.enablePlugin("onyx"); return true; })()`);
-		for (let i = 0; !(await obs.eval("!!app.plugins.plugins.onyx?.alfred")); i++) {
+		await obs.eval(`(async () => { await app.plugins.disablePlugin("onyx-agent"); await app.plugins.enablePlugin("onyx-agent"); return true; })()`);
+		for (let i = 0; !(await obs.eval("!!app.plugins.getPlugin('onyx-agent')?.chat")); i++) {
 			t.check(i < 40, "plugin did not come back");
 			await sleep(250);
 		}
-		await obs.eval(`app.commands.executeCommandById("onyx:ask-alfred")`);
+		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await waitFor(`root && root.querySelectorAll(".onyx-chat-turn").length > 0`, "the history to render", 15000);
-		const r = await dom(`({ turns: root.querySelectorAll(".onyx-chat-turn").length, last: [...root.querySelectorAll(".onyx-chat-answer")].at(-1).textContent, views: app.workspace.getLeavesOfType("onyx-alfred").length })`);
+		const r = await dom(`({ turns: root.querySelectorAll(".onyx-chat-turn").length, last: [...root.querySelectorAll(".onyx-chat-answer")].at(-1).textContent, views: app.workspace.getLeavesOfType("onyx-chat").length })`);
 		t.check(r.turns === before && r.last.includes("Recovered after the error") && r.views === 1, `after reload: ${JSON.stringify(r)} (before ${before})`);
 		await shotEl("20-after-reload");
 	});
@@ -353,7 +353,7 @@ export default async function (obs, t) {
 		t.check(await clickMenu("Delete Chat"), "no Delete Chat item");
 		await sleep(500);
 		const m = await obs.eval(`({ title: document.querySelector(".modal .modal-title")?.textContent, text: document.querySelector(".modal .modal-content p")?.textContent, buttons: [...document.querySelectorAll(".modal button")].map((b) => b.textContent) })`);
-		t.check(m.title === "Delete Alfred's chat history?" && m.text === "Stops the current response and cancels queued messages. Permanently removes this chat's messages on this device. Your notes stay intact." && m.buttons.includes("Delete & Start Fresh"), JSON.stringify(m));
+		t.check(m.title === "Delete chat history?" && m.text === "Stops the current response and cancels queued messages. Permanently removes this chat's messages on this device. Your notes stay intact." && m.buttons.includes("Delete & Start Fresh"), JSON.stringify(m));
 		await shotAll("21-delete-confirm");
 		await obs.eval(`(() => { [...document.querySelectorAll(".modal button")].find((b) => b.textContent === "Cancel").click(); return true; })()`);
 		await sleep(300);
@@ -365,7 +365,7 @@ export default async function (obs, t) {
 		await waitFor(`root.querySelectorAll(".onyx-chat-turn").length === 0 && root.querySelector(".onyx-chat-empty").style.display !== "none"`, "the fresh chat", 15000);
 		await shotEl("22-after-delete");
 		// The new conversation is watched: a message works.
-		await faux(`f.setResponses([piAi.fauxAssistantMessage([piAi.fauxText("Hello again.")])]); await p.alfred.setModel({ provider: "faux", modelId: "model-02" });`);
+		await faux(`f.setResponses([piAi.fauxAssistantMessage([piAi.fauxText("Hello again.")])]); await p.chat.setModel({ provider: "faux", modelId: "model-02" });`);
 		await type("hi");
 		await send();
 		await waitFor(`${settled(1)} && root.querySelector(".onyx-chat-answer").textContent.includes("Hello again")`, "an answer in the fresh chat");

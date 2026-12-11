@@ -1,9 +1,9 @@
 {
-  "id": "onyx",
-  "name": "Onyx",
+  "id": "onyx-agent",
+  "name": "Onyx Agent",
   "version": "0.1.0",
   "minAppVersion": "1.11.4",
-  "description": "A durable Alfred agent chat for your vault, on any model provider.",
+  "description": "An ongoing AI chat for your vault, on any model provider.",
   "author": "Tung Du",
   "isDesktopOnly": false
 }

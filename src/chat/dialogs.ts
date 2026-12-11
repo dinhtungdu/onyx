@@ -52,7 +52,7 @@ export class ConfirmDelete extends Modal {
 	}
 
 	onOpen() {
-		this.setTitle("Delete Alfred's chat history?");
+		this.setTitle("Delete chat history?");
 		this.contentEl.createEl("p", {
 			text: "Stops the current response and cancels queued messages. Permanently removes this chat's messages on this device. Your notes stay intact.",
 		});

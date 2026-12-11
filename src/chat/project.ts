@@ -63,7 +63,7 @@ export interface ChatState {
 	queued: { id: string; text: string }[];
 	/** Why the newest run ended without an answer. Only while idle. */
 	failure?: { reason: string; text: string };
-	/** The model call failed and Alfred is waiting to try again. */
+	/** The model call failed and Onyx is waiting to try again. */
 	retrying?: string;
 	model?: { provider: string; modelId: string };
 	effort?: string;
@@ -73,7 +73,7 @@ const FAILURE_TEXT: Record<string, string> = {
 	aborted: "Response stopped.",
 	no_model: "No model is available. Connect a provider or choose a model.",
 	interrupted: "The response was interrupted.",
-	turn_limit: "Alfred reached the limit of tool rounds for one answer.",
+	turn_limit: "Onyx reached the limit of tool rounds for one answer.",
 	nothing_to_answer: "There is nothing to answer.",
 	restart_limit: "The response kept failing and was stopped.",
 };

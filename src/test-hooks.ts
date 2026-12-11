@@ -1,5 +1,5 @@
 // Only in test builds (`npm run build -- --test`): hands the e2e script the pi-ai and pi-durable pieces it needs to
-// script a faux model and a test tool from `app.plugins.plugins.onyx.test`. A release build leaves this file out.
+// script a faux model and a test tool from `app.plugins.getPlugin('onyx-agent').test`. A release build leaves this file out.
 //
 // `requireNode` is the plugin's own `require`, the one Obsidian hands to plugin code. The mobile-mode guard scenario uses it
 // to prove that a Node load from plugin code is caught.

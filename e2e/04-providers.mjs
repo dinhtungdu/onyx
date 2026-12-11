@@ -92,13 +92,13 @@ async function scenario(obs, t) {
 			${mobile ? `window.open = (url) => { window.__opened.push(url); return null; };` : `require("electron").shell.openExternal = async (url) => { window.__opened.push(url); };`}
 			app.workspace.on("onyx:providers-changed", () => window.__changed++);
 			app.setting.open();
-			app.setting.openTabById("onyx");
+			app.setting.openTabById("onyx-agent");
 			return true;
 		})()`);
 		await sleep(1500);
 		await waitFor(ui, `document.querySelectorAll("[data-provider]").length > 30 && !document.body.innerText.includes("Loading providers")`, "the provider list");
 		const n = await ui(`document.querySelectorAll("[data-provider]").length`);
-		const expected = await main(`app.plugins.plugins.onyx.models.getProviders().length`);
+		const expected = await main(`app.plugins.getPlugin('onyx-agent').models.getProviders().length`);
 		t.check(n === expected, `${n} rows for ${expected} providers`);
 		const body = await page();
 		t.check(body.includes("Connected") && body.includes("Not configured"), "groups missing");
@@ -336,12 +336,12 @@ async function scenario(obs, t) {
 	});
 
 	await t.step("default model and effort save, the open chat keeps its model, a new chat starts on the default", async () => {
-		const ctxModel = `(async () => { const p = app.plugins.plugins.onyx; const a = await p.alfred.conversation.agent(p.test.ctx); return { model: a.model, effort: a.thinkingLevel }; })()`;
+		const ctxModel = `(async () => { const p = app.plugins.getPlugin('onyx-agent'); const a = await p.chat.conversation.agent(p.test.ctx); return { model: a.model, effort: a.thinkingLevel }; })()`;
 		const ids = await main(`(async () => {
-			const p = app.plugins.plugins.onyx;
+			const p = app.plugins.getPlugin('onyx-agent');
 			await p.credentials.modify("groq", async () => ({ type: "api_key", key: "gsk_fake" }));
 			const models = p.models.getModels("groq");
-			await p.alfred.setModel({ provider: "groq", modelId: models[0].id });
+			await p.chat.setModel({ provider: "groq", modelId: models[0].id });
 			return models.map((m) => ({ id: m.id, name: m.name }));
 		})()`);
 		t.check(ids.length >= 2, "groq has fewer than two models");
@@ -372,7 +372,7 @@ async function scenario(obs, t) {
 		if (effort) t.check(saved.defaultEffort === effort, `effort in data.json: ${saved.defaultEffort}`);
 		const same = await main(ctxModel);
 		t.check(same.model?.modelId === before.model.modelId, `the open chat changed to ${JSON.stringify(same)}`);
-		await main(`app.plugins.plugins.onyx.alfred.deleteHistory().then(() => true)`);
+		await main(`app.plugins.getPlugin('onyx-agent').chat.deleteHistory().then(() => true)`);
 		const fresh = await main(ctxModel);
 		t.check(fresh.model?.provider === "groq" && fresh.model?.modelId === target.id, `new chat model: ${JSON.stringify(fresh)}`);
 		if (effort) t.check(fresh.effort === effort, `new chat effort: ${fresh.effort}`);

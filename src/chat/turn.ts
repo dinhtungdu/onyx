@@ -147,7 +147,7 @@ export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<Cha
 		const answer = new Answer(app, owner);
 		el.appendChild(answer.el);
 
-		// Open while Alfred works, closed when the turn ends. A click overrides that until the state changes.
+		// Open while Onyx works, closed when the turn ends. A click overrides that until the state changes.
 		let override: boolean | undefined;
 		let wasWorking: boolean | undefined;
 		let turn: ChatTurn;
