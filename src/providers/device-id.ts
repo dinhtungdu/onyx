@@ -1,17 +1,13 @@
 // Some sign-in flows (ChatGPT, Codex) send a stable ID for this installation. It is made on first use and kept in
-// `<ONYX_HOME>/device-id`, so it is per computer: a vault synced to another computer does not share it.
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { onyxHome } from "../engine/home.ts";
+// Obsidian's per-vault local storage, so it is per device and per vault.
+import type { App } from "obsidian";
 
-export function deviceId(file = join(onyxHome(), "device-id")): string {
-	try {
-		const saved = readFileSync(file, "utf8").trim();
-		if (saved) return saved;
-	} catch {}
-	const id = randomUUID();
-	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-	writeFileSync(file, id, { mode: 0o600 });
+const KEY = "onyx-device-id";
+
+export function deviceId(app: Pick<App, "loadLocalStorage" | "saveLocalStorage">): string {
+	const saved = app.loadLocalStorage(KEY);
+	if (typeof saved === "string" && saved) return saved;
+	const id = crypto.randomUUID();
+	app.saveLocalStorage(KEY, id);
 	return id;
 }

@@ -1,26 +1,27 @@
-import { Notice, Plugin } from "obsidian";
-import { FileCredentialStore } from "./engine/credentials.ts";
+import { Notice, Plugin, type App } from "obsidian";
+import { LocalCredentialStore } from "./engine/credentials.ts";
 import { registerChat } from "./chat/index.ts";
 import { AlfredChat } from "./engine/alfred.ts";
 import { createExtensions } from "./engine/extensions.ts";
-import { alfredDatabasePath } from "./engine/home.ts";
 import { createOnyxModels } from "./engine/models.ts";
 import { OnyxSettingTab } from "./providers/settings-tab.ts";
 import { DEFAULT_SETTINGS, type OnyxSettings } from "./settings.ts";
 
 export default class OnyxPlugin extends Plugin {
 	settings: OnyxSettings = DEFAULT_SETTINGS;
-	readonly credentials = new FileCredentialStore();
+	readonly credentials = new LocalCredentialStore(this.app);
 	/** Every provider, login and model list. The settings tab and the chat view share it. */
 	readonly models = createOnyxModels(this.credentials);
 	/** The vault's durable Alfred chat. Set before `onload` returns. */
 	alfred!: AlfredChat;
 
 	async onload() {
+		// Ask the browser to keep the chat when storage runs low. Not awaited: the answer does not change what we do.
+		void navigator.storage?.persist?.();
 		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
 		try {
 			this.alfred = await AlfredChat.open({
-				databasePath: alfredDatabasePath(this.vaultBasePath()),
+				databaseName: `onyx-alfred-${this.vaultId()}`,
 				models: this.models,
 				defaults: () => ({ model: this.settings.defaultModel, effort: this.settings.defaultEffort }),
 				extensions: createExtensions(this.app),
@@ -43,10 +44,9 @@ export default class OnyxPlugin extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	private vaultBasePath(): string {
-		const adapter = this.app.vault.adapter as { getBasePath?: () => string };
-		if (!adapter.getBasePath) throw new Error("Onyx needs a vault on disk.");
-		return adapter.getBasePath();
+	/** Obsidian's id for this vault. Stable, and different for each vault, unlike the vault's name. */
+	private vaultId(): string {
+		return (this.app as App & { appId: string }).appId;
 	}
 }
 

@@ -1,7 +1,7 @@
 // A live Copilot model uses the vault tools: it creates a note and links it from another note. Same auth rules as
-// 03-live-copilot.mjs: only the `github-copilot` entry of ~/.pi/agent/auth.json, written to the temp ONYX_HOME and
-// deleted afterwards. Skip with ONYX_E2E_LIVE=0.
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// 03-live-copilot.mjs: only the `github-copilot` entry of ~/.pi/agent/auth.json, written only to the test vault's local
+// storage and removed afterwards. Skip with ONYX_E2E_LIVE=0.
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -12,9 +12,8 @@ export default async function (obs, t) {
 		entry = JSON.parse(readFileSync(join(homedir(), ".pi/agent/auth.json"), "utf8"))["github-copilot"];
 	} catch {}
 	if (!entry) return t.log("skipped: no github-copilot entry in ~/.pi/agent/auth.json");
-	const file = join(obs.home, "credentials.json");
-	writeFileSync(file, JSON.stringify({ "github-copilot": entry }), { mode: 0o600 });
-	chmodSync(file, 0o600);
+	// Only into this vault's local storage (the credential store), and removed in `finally`.
+	await obs.eval(`(() => { app.saveLocalStorage("onyx-credentials", { "github-copilot": ${JSON.stringify(entry)} }); return true; })()`);
 	try {
 		await t.step("a Copilot model creates a note and links it from another note", async () => {
 			const r = await obs.eval(`(async () => {
@@ -50,6 +49,6 @@ export default async function (obs, t) {
 			await obs.screenshot("07-live-vault");
 		});
 	} finally {
-		rmSync(file, { force: true });
+		await obs.eval(`(() => { app.saveLocalStorage("onyx-credentials", null); return true; })()`);
 	}
 }

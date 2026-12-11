@@ -3,7 +3,7 @@
 // each flow is cancelled before it can exchange a code, and `shell.openExternal` is replaced to record URLs.
 // Settings open in a second window: `t1` is the vault (plugin state), `t2` is the settings window (the page).
 import { execFile } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -51,13 +51,7 @@ async function scenario(obs, t) {
 	const typeInto = (selector, value) =>
 		ui(`(() => { const i = document.querySelector(${q(selector)}); i.focus(); i.value = ${q(value)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
 	const opened = () => main("window.__opened.slice()");
-	const credentials = () => {
-		try {
-			return JSON.parse(readFileSync(join(obs.home, "credentials.json"), "utf8"));
-		} catch {
-			return {};
-		}
-	};
+	const credentials = async () => (await main(`app.loadLocalStorage("onyx-credentials")`)) ?? {};
 	const connect = (port) =>
 		main(`new Promise((resolve) => { const s = require("node:net").connect(${port}, "127.0.0.1"); s.once("connect", () => { s.destroy(); resolve(true); }); s.once("error", () => resolve(false)); })`);
 	const portOf = (url) => Number(new URL(new URL(url).searchParams.get("redirect_uri")).port);
@@ -108,15 +102,14 @@ async function scenario(obs, t) {
 		await sleep(300);
 	});
 
-	await t.step("save a fake API key: groq moves to Connected, credentials.json is mode 600, the chat view is told", async () => {
+	await t.step("save a fake API key: groq moves to Connected, the key is in the vault's local storage, the chat view is told", async () => {
 		await openProvider("groq");
 		await shot("03-groq-detail");
 		await typeInto('.onyx-providers input[type="password"]', "gsk_fake_key_for_e2e");
 		await clickOrFail(".onyx-providers button", "Save API Key");
 		await waitFor(ui, `document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "API key saved");
-		const file = join(obs.home, "credentials.json");
-		t.check((statSync(file).mode & 0o777) === 0o600, `mode ${(statSync(file).mode & 0o777).toString(8)}`);
-		t.check(credentials().groq?.key === "gsk_fake_key_for_e2e", "the key is not in credentials.json");
+		t.check((await main(`!!app.loadLocalStorage("onyx-credentials")`)) === true, "no credentials in the vault's local storage");
+		t.check((await credentials()).groq?.key === "gsk_fake_key_for_e2e", "the key is not in local storage");
 		t.check((await main("window.__changed")) === 1, `providers-changed fired ${await main("window.__changed")} times`);
 		t.check(!(await ui(`document.querySelector('.onyx-providers input[type="password"]')?.value ?? ""`)), "the key field still holds the key");
 		await shot("04-groq-saved");
@@ -138,11 +131,11 @@ async function scenario(obs, t) {
 		);
 		await shot("06-disconnect-confirm");
 		await clickOrFail(".onyx-providers-confirm button", "Cancel");
-		t.check(credentials().groq !== undefined, "cancel removed the key");
+		t.check((await credentials()).groq !== undefined, "cancel removed the key");
 		await clickOrFail(".onyx-providers button", "Disconnect…");
 		await clickOrFail(".onyx-providers-confirm button", "Disconnect");
 		await waitFor(ui, `!document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "disconnect");
-		t.check(credentials().groq === undefined, "the key is still stored");
+		t.check((await credentials()).groq === undefined, "the key is still stored");
 		t.check((await main("window.__changed")) === 2, `providers-changed fired ${await main("window.__changed")} times`);
 		await backToList();
 		t.check((await rowDesc("groq")) === "API key", `groq subtitle after disconnect: ${await rowDesc("groq")}`);
@@ -178,7 +171,7 @@ async function scenario(obs, t) {
 		await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
 		await waitFor(ui, `!document.querySelector(".onyx-providers-flow") && !!document.querySelector(".onyx-providers button.mod-cta")`, "the sign-in button back");
 		t.check(!(await page()).includes("cancelled"), "cancel showed an error");
-		t.check(credentials()["github-copilot"] === undefined, "a Copilot credential was saved");
+		t.check((await credentials())["github-copilot"] === undefined, "a Copilot credential was saved");
 		t.log("device code shown:", code);
 		await backToList();
 	});
@@ -206,7 +199,7 @@ async function scenario(obs, t) {
 			t.check(i < 20, `port ${port} still listens after cancel`);
 			await sleep(250);
 		}
-		t.check(credentials().anthropic === undefined, "an Anthropic credential was saved");
+		t.check((await credentials()).anthropic === undefined, "an Anthropic credential was saved");
 		t.log(`port ${port} closed after cancel`);
 		await backToList();
 	});

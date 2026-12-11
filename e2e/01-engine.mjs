@@ -20,18 +20,15 @@ const summary = `(async () => {
 })()`;
 
 export default async function (obs, t) {
-	await t.step("the plugin loaded, with the models and the database outside the vault", async () => {
+	await t.step("the plugin loaded, with the models and an IndexedDB database for this vault", async () => {
 		const r = await obs.eval(`({ providers: app.plugins.plugins.onyx.models.getProviders().map(p => p.id), vault: app.vault.adapter.getBasePath() })`);
 		t.check(r.providers.length > 30, `only ${r.providers.length} providers`);
 		t.check(!r.providers.includes("amazon-bedrock"), "Bedrock must not be registered");
 		t.log(`${r.providers.length} providers, no Bedrock`);
-		const db = await obs.eval(`(() => { const fs = require("node:fs"), path = require("node:path"); const home = process.env.ONYX_HOME;
-		  const inVault = fs.readdirSync(app.vault.adapter.getBasePath(), { recursive: true }).filter((f) => String(f).includes("sqlite"));
-		  const files = fs.readdirSync(path.join(home, "vaults"), { recursive: true }).map(String);
-		  return { home, inVault, files }; })()`);
-		t.check(db.inVault.length === 0, `database files inside the vault: ${db.inVault}`);
-		t.check(db.files.some((f) => f.endsWith("alfred.sqlite")), `no alfred.sqlite under ONYX_HOME: ${db.files}`);
-		t.log("db under ONYX_HOME:", db.files.join(", "));
+		// The history is an IndexedDB database named for this vault, in the app's own data and not in the vault.
+		const db = await obs.eval(`(async () => ({ appId: app.appId, names: (await indexedDB.databases()).map((d) => d.name), persisted: await navigator.storage.persisted().catch(() => null) }))()`);
+		t.check(db.names.includes(`onyx-alfred-${db.appId}`), `no onyx-alfred-${db.appId} database: ${db.names}`);
+		t.log("databases:", db.names.join(", "), "| persisted:", db.persisted);
 	});
 
 	await t.step("faux model calls a test tool, then answers", async () => {

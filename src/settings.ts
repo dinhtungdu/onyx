@@ -1,4 +1,4 @@
-// Plugin settings, saved in Obsidian's data.json. They hold no secrets: credentials live in `FileCredentialStore`.
+// Plugin settings, saved in Obsidian's data.json. They hold no secrets: credentials live in `LocalCredentialStore`.
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 
 export interface OnyxSettings {

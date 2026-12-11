@@ -12,9 +12,7 @@ import {
 	type Registry,
 	type Submission,
 } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { mkdir, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 
 const ctx = BACKGROUND_CONTEXT;
 
@@ -23,8 +21,11 @@ export const ALFRED_INSTRUCTIONS =
 	"You are Alfred, the user's ongoing assistant for this vault. This is one continuous conversation, not a chat tied to a note or date. Use relevant vault skills, read existing notes for context, and organize or update the appropriate notes. Do not default to a daily note. Ask when intent is unclear. Use earlier conversation context and the user's corrections and preferences to improve future responses.";
 
 export interface AlfredOptions {
-	/** Where the SQLite database lives. Outside the vault, so cloud sync never copies a live database. */
-	databasePath: string;
+	/**
+	 * The IndexedDB database name. Every vault on a desktop shares one IndexedDB origin, so it must be unique per vault.
+	 * IndexedDB is the app's own data, outside the vault, so cloud sync never copies it.
+	 */
+	databaseName: string;
 	/** The plugin's one `Models`. */
 	models: Models;
 	/** What a new chat starts with. Read on demand, so a settings change applies to the next new chat. */
@@ -90,12 +91,11 @@ export class AlfredChat {
 		await this.conv.configure({ model, ...(effort ? { thinkingLevel: effort } : {}) }, ctx);
 	}
 
-	/** Aborts, closes, deletes the database files, and starts a fresh conversation. */
+	/** Aborts, closes, deletes the database, and starts a fresh conversation. */
 	async deleteHistory(): Promise<void> {
-		const file = this.options.databasePath;
 		await this.conv.abort(ctx).catch(() => {});
 		await this.closeHarness();
-		await Promise.all(["", "-wal", "-shm"].map((suffix) => rm(file + suffix, { force: true })));
+		await IndexedDbStorage.delete(this.options.databaseName);
 		await this.openHarness();
 		for (const listener of this.listeners) listener();
 	}
@@ -106,11 +106,10 @@ export class AlfredChat {
 	}
 
 	private async openHarness(): Promise<void> {
-		const { databasePath, models, onReport } = this.options;
-		await closing.get(databasePath);
-		await mkdir(dirname(databasePath), { recursive: true, mode: 0o700 });
+		const { databaseName, models, onReport } = this.options;
+		await closing.get(databaseName);
 		this.harness = await Harness.open(
-			await openNodeSqliteStorage(databasePath),
+			await IndexedDbStorage.open(databaseName),
 			{ models, registry: this.registry, onReport, identity: { attribution: { name: "Onyx", url: "https://github.com/dinhtungdu/onyx" } } },
 			ctx,
 		);
@@ -122,11 +121,11 @@ export class AlfredChat {
 	}
 
 	private closeHarness(): Promise<void> {
-		const path = this.options.databasePath;
+		const name = this.options.databaseName;
 		const done = this.harness.close(ctx).finally(() => {
-			if (closing.get(path) === done) closing.delete(path);
+			if (closing.get(name) === done) closing.delete(name);
 		});
-		closing.set(path, done);
+		closing.set(name, done);
 		return done;
 	}
 

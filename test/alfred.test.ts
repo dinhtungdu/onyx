@@ -1,33 +1,31 @@
-// The engine on node:sqlite with a scripted faux model: the same turns the e2e script runs inside Obsidian.
+// The engine on IndexedDB (fake-indexeddb here) with a scripted faux model: the same turns the e2e script runs inside Obsidian.
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { defineExtension, defineTool, UserEntry, AssistantEntry } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { access, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { ALFRED_INSTRUCTIONS, AlfredChat } from "../src/engine/alfred.ts";
 
 const ctx = (await import("@earendil-works/chord/context")).BACKGROUND_CONTEXT;
-let dir: string;
+let name: string;
+let n = 0;
 let chats: AlfredChat[] = [];
 
-beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "onyx-alfred-"));
+beforeEach(() => {
+	name = `onyx-alfred-test-${++n}`;
 });
 afterEach(async () => {
 	await Promise.all(chats.map((c) => c.close().catch(() => {})));
 	chats = [];
-	await rm(dir, { recursive: true, force: true });
 });
 
 function setup(faux: ReturnType<typeof fauxProvider>, connected = true) {
 	const models = createModels({ credentials: new InMemoryCredentialStore() });
 	models.setProvider(faux.provider);
 	const model = { provider: "faux", modelId: faux.getModel().id };
-	const open = async () => {
-		const chat = await AlfredChat.open({ databasePath: join(dir, "v", "alfred.sqlite"), models, defaults: () => (connected ? { model } : {}) });
+	const open = async (databaseName = name) => {
+		const chat = await AlfredChat.open({ databaseName, models, defaults: () => (connected ? { model } : {}) });
 		chats.push(chat);
 		return chat;
 	};
@@ -109,7 +107,7 @@ test("a message sent while busy is queued and answered after the first", async (
 	expect(users).toHaveLength(2);
 });
 
-test("deleteHistory removes the database files and starts an empty conversation; listeners hear about it", async () => {
+test("deleteHistory deletes the database and starts an empty conversation; listeners hear about it", async () => {
 	const faux = fauxProvider();
 	const { open } = setup(faux);
 	const chat = await open();
@@ -126,7 +124,7 @@ test("deleteHistory removes the database files and starts an empty conversation;
 	// The new conversation answers again.
 	faux.setResponses([fauxAssistantMessage([fauxText("fresh")])]);
 	expect((await (await chat.send("hi again")).wait(ctx)).status).toBe("done");
-	await access(join(dir, "v", "alfred.sqlite"));
+	expect((await indexedDB.databases()).map((d) => d.name)).toContain(name);
 });
 
 test("with no default model it picks one once a provider is connected, and setModel switches", async () => {
@@ -143,4 +141,16 @@ test("with no default model it picks one once a provider is connected, and setMo
 	const agent = await chat.conversation.agent(ctx);
 	expect(agent.model?.modelId).toBe("b");
 	expect(agent.thinkingLevel).toBe("high");
+});
+
+test("two vaults have separate histories, and deleting one leaves the other", async () => {
+	const faux = fauxProvider();
+	const { open } = setup(faux);
+	const a = await open(`${name}-a`);
+	const b = await open(`${name}-b`);
+	faux.setResponses([fauxAssistantMessage([fauxText("only in a")])]);
+	await (await a.send("hello a")).wait(ctx);
+	expect((await entries(b)).filter((e) => UserEntry.is(e))).toHaveLength(0);
+	await b.deleteHistory();
+	expect((await entries(a)).filter((e) => UserEntry.is(e))).toHaveLength(1);
 });

@@ -2,8 +2,6 @@
 // Not configured. Nothing here is a fixed provider list. A provider opens its own page for sign-in, key and disconnect.
 import type { Provider } from "@earendil-works/pi-ai";
 import { PluginSettingTab, Setting, type App } from "obsidian";
-import { join } from "node:path";
-import { onyxHome } from "../engine/home.ts";
 import type OnyxPlugin from "../main.ts";
 import { deviceId } from "./device-id.ts";
 import { ProviderManager } from "./manager.ts";
@@ -24,7 +22,7 @@ export class OnyxSettingTab extends PluginSettingTab {
 			plugin.models,
 			plugin.credentials,
 			{ changed: () => app.workspace.trigger("onyx:providers-changed"), busy: () => this.detail?.render() },
-			{ agentName: "Onyx", getDeviceId: () => deviceId() },
+			{ agentName: "Onyx", getDeviceId: () => deviceId(app) },
 		);
 	}
 
@@ -49,7 +47,7 @@ export class OnyxSettingTab extends PluginSettingTab {
 		this.listEl = containerEl.createDiv();
 		containerEl.createDiv({
 			cls: "setting-item-description onyx-providers-footer",
-			text: `Credentials stay on this computer in ${join(onyxHome(), "credentials.json")}. Provider billing and subscription terms apply. Choose the model and effort for new chats above.`,
+			text: "Credentials stay on this device, in Obsidian's local storage for this vault. Provider billing and subscription terms apply. Choose the model and effort for new chats above.",
 		});
 
 		this.renderList();
