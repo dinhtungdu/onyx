@@ -5,9 +5,12 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/
 import { ConversationTranscript, type TranscriptView } from "@earendil-works/pi-durable";
 import { ItemView, Keymap, Menu, Notice, Platform, setIcon, type Events, type MenuItem, type WorkspaceLeaf } from "obsidian";
 import type OnyxPlugin from "../main.ts";
+import { ImageNotSupportedError } from "../engine/onyx-chat.ts";
+import { readAttachment } from "./attachments.ts";
 import { ConfirmDelete, label, ModelPicker } from "./dialogs.ts";
+import { MAX_ATTACHMENTS, userContent, type Attachment } from "./message.ts";
 import { project, type ChatSource, type ChatState, type ChatTurn } from "./project.ts";
-import { KeyedList, turnRow } from "./turn.ts";
+import { KeyedList, noteTitle, turnRow } from "./turn.ts";
 
 export const VIEW_TYPE = "onyx-chat";
 /** About 25 redraws a second while text streams. */
@@ -31,6 +34,9 @@ export class OnyxView extends ItemView {
 	private toLatest!: HTMLButtonElement;
 	private input!: HTMLTextAreaElement;
 	private button!: HTMLButtonElement;
+	private tray!: HTMLElement;
+	private clip!: HTMLButtonElement;
+	private picker!: HTMLInputElement;
 	private turns!: KeyedList<ChatTurn>;
 
 	private generation = 0;
@@ -43,6 +49,13 @@ export class OnyxView extends ItemView {
 	private following = true;
 	private sending = false;
 	private sendError?: string;
+	/** Files picked or pasted for the next message. */
+	private attachments: Attachment[] = [];
+	/** Files still being read. */
+	private importing = 0;
+	/** The note that is open, and the one the user dropped from this message. */
+	private note?: string;
+	private droppedNote?: string;
 	/** Chat models of the connected providers. Unset until the first check finishes. */
 	private available?: readonly Model<Api>[];
 
@@ -102,6 +115,10 @@ export class OnyxView extends ItemView {
 		const composer = root.createDiv({ cls: "onyx-chat-composer" });
 		this.toLatest = composer.createEl("button", { cls: "onyx-chat-to-latest clickable-icon", attr: { "aria-label": "Scroll to latest" } });
 		setIcon(this.toLatest, "arrow-down");
+		this.tray = composer.createDiv({ cls: "onyx-chat-tray" });
+		this.clip = composer.createEl("button", { cls: "onyx-chat-clip clickable-icon", attr: { "aria-label": "Attach photos or files" } });
+		setIcon(this.clip, "paperclip");
+		this.picker = composer.createEl("input", { cls: "onyx-chat-picker-input", attr: { type: "file", multiple: "", hidden: "" } });
 		this.input = composer.createEl("textarea", { cls: "onyx-chat-input", attr: { placeholder: "Ask anything", rows: "1" } });
 		this.button = composer.createEl("button", { cls: "onyx-chat-send" });
 
@@ -126,6 +143,18 @@ export class OnyxView extends ItemView {
 		});
 		this.earlier.addEventListener("click", () => void this.loadEarlier());
 		this.retryButton.addEventListener("click", () => void this.retry());
+		this.clip.addEventListener("click", (evt) => this.openPicker(evt));
+		this.picker.addEventListener("change", () => {
+			const files = Array.from(this.picker.files ?? []);
+			this.picker.value = "";
+			void this.addFiles(files);
+		});
+		this.input.addEventListener("paste", (evt) => {
+			const files = Array.from(evt.clipboardData?.files ?? []);
+			if (!files.length) return;
+			evt.preventDefault();
+			void this.addFiles(files, true);
+		});
 		this.input.addEventListener("input", () => {
 			this.growInput();
 			this.paint();
@@ -137,8 +166,10 @@ export class OnyxView extends ItemView {
 			evt.preventDefault();
 			void this.submit();
 		});
-		this.button.addEventListener("click", () => void (this.state?.busy && !this.input.value.trim() ? this.stop() : this.submit()));
+		this.button.addEventListener("click", () => void (this.state?.busy && !this.input.value.trim() && !this.attachments.length ? this.stop() : this.submit()));
 
+		for (const name of ["file-open", "active-leaf-change", "layout-change"] as const) this.registerEvent((this.app.workspace as unknown as Events).on(name, () => this.refreshNote()));
+		this.refreshNote();
 		this.register(this.plugin.chat.onReopen(() => void this.attach()));
 		this.registerEvent((this.app.workspace as unknown as Events).on("onyx:providers-changed", () => void this.refreshModels()));
 		// The on-screen keyboard resizes the view. Stay on the newest message while it does.
@@ -245,12 +276,13 @@ export class OnyxView extends ItemView {
 		const model = this.currentModel();
 		this.barModel.setText(model ? `${label(model)} · ${this.providerName(model.provider)}` : (state?.model?.modelId ?? "Onyx"));
 
-		const draft = this.input.value.trim();
+		const draft = this.input.value.trim() || this.attachments.length > 0;
 		const stop = busy && !draft;
 		setIcon(this.button, stop ? "square" : "arrow-up");
 		this.button.setAttr("aria-label", stop ? "Stop response" : busy ? "Queue message" : "Send message");
 		this.button.toggleClass("is-stop", stop);
-		this.button.disabled = !stop && (!draft || connected === false);
+		this.button.disabled = !stop && (!draft || connected === false || this.importing > 0);
+		this.clip.disabled = this.importing > 0;
 		// A notice or card that appears below the messages must not sit out of sight.
 		if (this.following) this.scrollToBottom();
 	}
@@ -293,21 +325,120 @@ export class OnyxView extends ItemView {
 
 	private async submit() {
 		const text = this.input.value.trim();
-		if (!text || this.sending || this.chatConnected() === false) return;
+		const sent = this.attachments;
+		if ((!text && !sent.length) || this.sending || this.importing || this.chatConnected() === false) return;
+		const note = this.shownNote();
 		this.sending = true;
 		this.sendError = undefined;
 		this.following = true;
 		try {
-			await this.plugin.chat.send(text);
-			// A rejected send keeps the draft; an accepted one clears it unless the user already typed more.
+			await this.plugin.chat.send(userContent(text, note, sent));
+			// A rejected send keeps the draft and the attachments; an accepted one clears them unless the user already changed them.
 			if (this.input.value.trim() === text) this.input.value = "";
+			this.attachments = this.attachments.filter((a) => !sent.includes(a));
+			this.droppedNote = undefined;
 			this.growInput();
+			this.drawTray();
 		} catch (error) {
-			this.sendError = `Could not send the message: ${errorText(error)}`;
+			this.sendError = error instanceof ImageNotSupportedError ? error.message : `Could not send the message: ${errorText(error)}`;
 		} finally {
 			this.sending = false;
 			this.paint();
 		}
+	}
+
+	// ----- attachments and the open note
+
+	/** A phone's picker offers the camera and gallery for images, and any other file separately. A desktop picker takes everything. */
+	private openPicker(evt: MouseEvent) {
+		const open = (accept: string) => {
+			if (accept) this.picker.setAttribute("accept", accept);
+			else this.picker.removeAttribute("accept");
+			this.picker.click();
+		};
+		if (!Platform.isMobile) return open("");
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle("Photo or camera").setIcon("image").onClick(() => open("image/*")));
+		menu.addItem((item) => item.setTitle("File").setIcon("file").onClick(() => open("")));
+		menu.showAtMouseEvent(evt);
+	}
+
+	private async addFiles(files: File[], pasted = false) {
+		if (!files.length) return;
+		this.sendError = undefined;
+		if (this.importing) this.sendError = "Wait for the current attachments to finish loading, then try again.";
+		else if (this.attachments.length + files.length > MAX_ATTACHMENTS) this.sendError = `Attach up to ${MAX_ATTACHMENTS} files per message.`;
+		if (this.sendError) return this.paint();
+		this.importing++;
+		this.paint();
+		try {
+			const loaded: Attachment[] = [];
+			for (const [index, file] of files.entries()) {
+				// Several pasted or gallery images keep their own numbers, so the model can tell them apart.
+				const name = pasted && file.type.startsWith("image/") ? `Pasted image ${this.attachments.length + index + 1}` : file.name;
+				loaded.push(await readAttachment(file, name));
+			}
+			this.attachments = [...this.attachments, ...loaded];
+		} catch (error) {
+			this.sendError = errorText(error);
+		} finally {
+			this.importing--;
+			this.drawTray();
+			this.paint();
+		}
+	}
+
+	/** The open note's path, unless the user dropped it from this message. Only notes: the model reads them with its read tool. */
+	private shownNote(): string | undefined {
+		return this.note && this.note !== this.droppedNote ? this.note : undefined;
+	}
+
+	/** Called when another file opens. A note other than the dropped one brings the chip back. */
+	private refreshNote() {
+		const file = this.app.workspace.getActiveFile();
+		this.note = file?.extension === "md" ? file.path : undefined;
+		if (this.note !== this.droppedNote) this.droppedNote = undefined;
+		this.drawTray();
+	}
+
+	/** The chips above the composer: the open note, then each attachment. */
+	private drawTray() {
+		const tray = this.tray;
+		tray.empty();
+		const note = this.shownNote();
+		tray.toggle(!!note || this.attachments.length > 0);
+		const chip = (cls: string, icon: string, name: string, title: string, remove: () => void) => {
+			const el = tray.createDiv({ cls: `onyx-chat-chip ${cls}`, attr: { title } });
+			setIcon(el.createSpan({ cls: "onyx-chat-chip-icon" }), icon);
+			el.createSpan({ cls: "onyx-chat-chip-name", text: name });
+			const x = el.createEl("button", { cls: "onyx-chat-chip-remove clickable-icon", attr: { "aria-label": `Remove ${name}` } });
+			setIcon(x, "x");
+			x.addEventListener("click", remove);
+		};
+		if (note) {
+			chip("is-note", "file-text", noteTitle(note), note, () => {
+				this.droppedNote = note;
+				this.drawTray();
+			});
+		}
+		for (const a of this.attachments) {
+			const remove = () => {
+				this.attachments = this.attachments.filter((x) => x !== a);
+				this.drawTray();
+				this.paint();
+			};
+			const image = a.content.find((b) => b.type === "image");
+			if (image?.type !== "image") {
+				chip("", "file", a.name, a.name, remove);
+				continue;
+			}
+			const thumb = tray.createDiv({ cls: "onyx-chat-thumb-wrap", attr: { title: a.name } });
+			thumb.createEl("img", { cls: "onyx-chat-thumb", attr: { src: `data:${image.mimeType};base64,${image.data}`, alt: a.name } });
+			const x = thumb.createEl("button", { cls: "onyx-chat-chip-remove clickable-icon", attr: { "aria-label": `Remove ${a.name}` } });
+			setIcon(x, "x");
+			x.addEventListener("click", remove);
+		}
+		if (this.following) this.scrollToBottom();
 	}
 
 	private async stop() {
