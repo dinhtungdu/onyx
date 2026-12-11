@@ -1,5 +1,6 @@
 // The Onyx settings tab in real Obsidian: provider list and search, API key save and disconnect, the Copilot domain and
-// device-code steps, the Anthropic and Codex sign-in ways, and the default model. No real sign-in ever completes: each
+// device-code steps, the Anthropic and Codex sign-in ways, and the default model. It also checks the layout promises
+// (compact rows, no buttons in rows, no loud red button at rest, a big device code, no sideways scroll). No real sign-in ever completes: each
 // flow is cancelled before it can exchange a code, and the call that opens a page (`shell.openExternal` on desktop,
 // `window.open` in mobile mode) is replaced to record URLs.
 // Desktop: Settings open in a second window; `t1` is the vault (plugin state), `t2` is the settings window (the page).
@@ -42,16 +43,19 @@ async function scenario(obs, t) {
 			await obs.tab(tab);
 			current = tab;
 		}
+		// No page may scroll sideways, on a phone or in a narrow window.
+		const wide = await ui(`[document.querySelector(".onyx-providers"), document.querySelector(".onyx-providers")?.parentElement, document.documentElement].filter((e) => e && e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.tagName)`);
+		t.check(wide.length === 0, `${name} scrolls sideways: ${wide}`);
 		return obs.screenshot(name);
 	};
 	const viewport = (w, h) => run("agent-browser", ["--session", `onyx-${obs.port}`, "--cdp", String(obs.port), "set", "viewport", String(w), String(h)]);
 
 	const click = (selector, text) =>
-		ui(`(() => { const el = [...document.querySelectorAll(${q(selector)})].find((e) => ${text === undefined ? "true" : `e.textContent.trim() === ${q(text)}`}); if (!el) return false; el.click(); return true; })()`);
+		ui(`(() => { const el = [...document.querySelectorAll(${q(selector)})].find((e) => ${text === undefined ? "true" : `e.textContent.trim() === ${q(text)} || e.querySelector(".onyx-row-name")?.textContent === ${q(text)}`}); if (!el) return false; el.click(); return true; })()`);
 	const clickOrFail = async (selector, text) => t.check(await click(selector, text), `no ${selector}${text ? ` "${text}"` : ""} to click`);
 	const text = (selector) => ui(`document.querySelector(${q(selector)})?.innerText ?? null`);
 	const page = () => text(".onyx-providers");
-	const rowDesc = (id) => ui(`document.querySelector('[data-provider=${q(id)}] .setting-item-description')?.innerText ?? null`);
+	const rowDesc = (id) => ui(`document.querySelector('[data-provider=${q(id)}] .onyx-row-sub')?.innerText ?? null`);
 	const typeInto = (selector, value) =>
 		ui(`(() => { const i = document.querySelector(${q(selector)}); i.focus(); i.value = ${q(value)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
 	const opened = () => main("window.__opened.slice()");
@@ -66,11 +70,12 @@ async function scenario(obs, t) {
 	const portOf = (url) => Number(new URL(new URL(url).searchParams.get("redirect_uri")).port);
 	const openProvider = async (id) => {
 		if (!(await ui(`!!document.querySelector("[data-provider]")`))) await backToList();
-		await clickOrFail(`[data-provider=${q(id)}] button`);
-		await waitFor(ui, `!!document.querySelector(".onyx-providers .setting-item-heading")?.innerText.includes("←")`, `${id} page`);
+		await clickOrFail(`[data-provider=${q(id)}]`);
+		const name = await main(`app.plugins.getPlugin('onyx-agent').models.getProvider(${q(id)}).name`);
+		await waitFor(ui, `!!document.querySelector(".onyx-providers .onyx-back") && document.querySelector(".onyx-detail-title")?.innerText === ${q(name)}`, `${id} page`);
 	};
 	const backToList = async () => {
-		await clickOrFail(".onyx-providers button", "← Providers");
+		await clickOrFail(".onyx-providers .onyx-back");
 		await waitFor(ui, `!!document.querySelector("[data-provider]") && !document.body.innerText.includes("Loading providers")`, "provider list");
 	};
 
@@ -110,6 +115,17 @@ async function scenario(obs, t) {
 		}
 		t.check((await rowDesc("github-copilot")) === "Subscription sign-in · API key", `copilot subtitle: ${await rowDesc("github-copilot")}`);
 		t.log(`${n} providers; anthropic: "${await rowDesc("anthropic")}", groq: "${await rowDesc("groq")}"`);
+		// Layout promises of the list: compact rows, no buttons in a row, an icon and chevron on each, and on a phone six rows on the first screen.
+		await waitFor(ui, `document.querySelector(".onyx-providers").innerText.includes("Connect a provider below first.")`, "the Chat group hint");
+		const heights = await ui(`[...document.querySelectorAll("[data-provider]")].map((e) => e.getBoundingClientRect().height)`);
+		t.check(Math.max(...heights) <= 56 && Math.min(...heights) >= 44, `provider row heights ${Math.min(...heights)}..${Math.max(...heights)}`);
+		t.check(!(await ui(`!!document.querySelector("[data-provider] button, [data-provider] input")`)), "a provider row holds a button or input");
+		t.check((await ui(`document.querySelectorAll("[data-provider] .onyx-row-icon svg").length`)) === n, "a row has no icon");
+		t.check((await ui(`document.querySelectorAll("[data-provider] .onyx-row-chevron svg").length`)) === n, "a row has no chevron");
+		t.check(!(await ui(`!!document.querySelector("select.onyx-providers-model")`)), "the model select shows with nothing connected");
+		const visible = await ui(`[...document.querySelectorAll("[data-provider]")].filter((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }).length`);
+		t.log(`rows ${Math.min(...heights).toFixed(0)}..${Math.max(...heights).toFixed(0)} px tall; ${visible} fully visible on the first screen`);
+		if (mobile) t.check(visible >= 6, `only ${visible} provider rows on the first phone screen`);
 		await shot("01-provider-list");
 	});
 
@@ -126,11 +142,19 @@ async function scenario(obs, t) {
 		await sleep(300);
 	});
 
+	await t.step("a row is the tap target: it is focusable and Enter opens it", async () => {
+		t.check((await ui(`document.querySelector("[data-provider=groq]").tabIndex`)) === 0, "the row is not focusable");
+		await ui(`(() => { const row = document.querySelector("[data-provider=groq]"); row.focus(); row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+		await waitFor(ui, `document.querySelector(".onyx-detail-title")?.innerText === "Groq"`, "Enter to open the page");
+		await backToList();
+	});
+
 	await t.step("save a fake API key: groq moves to Connected, the key is in the vault's local storage, the chat view is told", async () => {
 		await openProvider("groq");
 		await shot("03-groq-detail");
 		await typeInto('.onyx-providers input[type="password"]', "gsk_fake_key_for_e2e");
-		await clickOrFail(".onyx-providers button", "Save API Key");
+		t.check(await ui(`document.querySelector(".onyx-keyrow button").classList.contains("mod-cta")`), "Save is not the primary button while the field has text");
+		await clickOrFail(".onyx-keyrow button", "Save");
 		await waitFor(ui, `document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "API key saved");
 		t.check((await main(`!!app.loadLocalStorage("onyx-credentials")`)) === true, "no credentials in the vault's local storage");
 		t.check((await credentials()).groq?.key === "gsk_fake_key_for_e2e", "the key is not in local storage");
@@ -138,7 +162,7 @@ async function scenario(obs, t) {
 		t.check(!(await ui(`document.querySelector('.onyx-providers input[type="password"]')?.value ?? ""`)), "the key field still holds the key");
 		await shot("04-groq-saved");
 		await backToList();
-		const order = await ui(`[...document.querySelectorAll(".onyx-providers .setting-item")].map((e) => e.classList.contains("setting-item-heading") ? "#" + e.innerText.trim() : e.dataset.provider)`);
+		const order = await ui(`[...document.querySelectorAll(".onyx-providers .setting-group .setting-item")].map((e) => e.classList.contains("setting-item-heading") ? "#" + e.innerText.trim() : e.dataset.provider)`);
 		const at = order.indexOf("groq");
 		t.check(order.indexOf("#Connected") < at && at < order.indexOf("#Not configured"), `groq sits at ${at}; order head: ${order.slice(0, 4)}`);
 		t.check((await rowDesc("groq")) === "API key saved", `groq subtitle: ${await rowDesc("groq")}`);
@@ -147,16 +171,21 @@ async function scenario(obs, t) {
 
 	await t.step("disconnect asks first, cancel keeps the key, confirm removes it", async () => {
 		await openProvider("groq");
-		await clickOrFail(".onyx-providers button", "Disconnect…");
+		t.check(!(await ui(`!!document.querySelector(".onyx-providers button.mod-warning, .onyx-providers .onyx-providers-confirm")`)), "a warning button or confirm box shows before Disconnect is tapped");
+		const danger = await ui(`(() => { const e = document.querySelector(".onyx-danger"); return { text: e.innerText.trim(), tag: e.tagName, tab: e.tabIndex, buttons: e.querySelectorAll("button").length }; })()`);
+		t.check(danger.text === "Disconnect" && danger.tag === "DIV" && danger.tab === 0 && danger.buttons === 0, `disconnect row: ${JSON.stringify(danger)}`);
+		await clickOrFail(".onyx-danger");
 		const message = await text(".onyx-providers-confirm");
 		t.check(
 			message.includes("Removes this provider's credential from this device. Other providers and chat history stay unchanged. This does not cancel your subscription."),
 			`confirm text: ${message}`,
 		);
 		await shot("06-disconnect-confirm");
+		t.check((await ui(`document.querySelectorAll(".onyx-providers-confirm button.mod-warning").length`)) === 1, "no warning button in the confirm");
 		await clickOrFail(".onyx-providers-confirm button", "Cancel");
 		t.check((await credentials()).groq !== undefined, "cancel removed the key");
-		await clickOrFail(".onyx-providers button", "Disconnect…");
+		t.check(!(await ui(`!!document.querySelector(".onyx-providers-confirm")`)), "the confirm stayed after Cancel");
+		await clickOrFail(".onyx-danger");
 		await clickOrFail(".onyx-providers-confirm button", "Disconnect");
 		await waitFor(ui, `!document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "disconnect");
 		t.check((await credentials()).groq === undefined, "the key is still stored");
@@ -176,14 +205,21 @@ async function scenario(obs, t) {
 		// While this runs, a second credential operation is refused.
 		const busy = await main(`app.setting.activeTab.manager.disconnect("anthropic")`);
 		t.check(busy === "Another provider operation is running.", `second operation: ${busy}`);
-		await clickOrFail(".onyx-providers-prompt button", "Continue");
+		await clickOrFail(".onyx-actions button.mod-cta", "Continue");
 		await waitFor(ui, `!!document.querySelector(".onyx-providers-code")`, "GitHub's device code (needs the network)", 40000);
 		const code = await text(".onyx-providers-code");
 		t.check(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), `device code: ${code}`);
+		const codeSize = await ui(`parseFloat(getComputedStyle(document.querySelector(".onyx-providers-code")).fontSize)`);
+		t.check(codeSize >= 22, `device code font is ${codeSize}px`);
+		const buttons = await ui(`[...document.querySelectorAll(".onyx-providers-buttons button")].map((b) => ({ text: b.innerText, cta: b.classList.contains("mod-cta"), h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width) }))`);
+		t.check(buttons.length === 2 && buttons[0].text === "Copy code" && !buttons[0].cta && buttons[1].cta && buttons[1].text === "Open github.com", `device buttons: ${JSON.stringify(buttons)}`);
+		t.check(buttons.every((b) => b.h === 36) && Math.abs(buttons[0].w - buttons[1].w) <= 2, `device buttons are not equal 36 px buttons: ${JSON.stringify(buttons)}`);
+		const actions = await ui(`[...document.querySelectorAll(".onyx-providers-flow .onyx-actions button")].map((x) => x.innerText + ":" + x.classList.contains("mod-cta"))`);
+		t.check(actions.length === 1 && actions[0] === "Cancel:false", `flow actions: ${actions}`);
 		t.check((await opened()).length === 0, "the browser opened before the user asked");
 		t.check((await text(".onyx-providers-status")) === "Waiting for sign-in…", `status next to the code: ${await text(".onyx-providers-status")}`);
 		await shot("08-copilot-device-code");
-		await clickOrFail(".onyx-providers-event button", "Open verification page");
+		await clickOrFail(".onyx-providers-event button.mod-cta", "Open github.com");
 		await waitFor(main, `window.__opened.length === 1`, "the verification page opening");
 		t.check((await opened())[0].startsWith("https://github.com/login/device"), `opened ${(await opened())[0]}`);
 		await waitFor(ui, `document.querySelector(".onyx-providers-status")?.innerText.includes("Waiting for sign-in")`, "the waiting status");
@@ -192,7 +228,7 @@ async function scenario(obs, t) {
 		await sleep(500);
 		await shot("10-copilot-device-code-phone");
 		if (!mobile) await viewport(1280, 800).catch(() => {});
-		await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+		await clickOrFail(".onyx-providers-flow button", "Cancel");
 		await waitFor(ui, `!document.querySelector(".onyx-providers-flow") && !!document.querySelector(".onyx-providers button.mod-cta")`, "the sign-in button back");
 		t.check(!(await page()).includes("cancelled"), "cancel showed an error");
 		t.check((await credentials())["github-copilot"] === undefined, "a Copilot credential was saved");
@@ -215,7 +251,7 @@ async function scenario(obs, t) {
 			const flow = await text(".onyx-providers-flow");
 			t.check(flow.includes("paste it here"), `flow text: ${flow}`);
 			await shot("12-anthropic-paste-code");
-			await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+			await clickOrFail(".onyx-providers-flow button", "Cancel");
 			await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
 			t.check((await credentials()).anthropic === undefined, "an Anthropic credential was saved");
 			await backToList();
@@ -234,7 +270,7 @@ async function scenario(obs, t) {
 		const flow = await text(".onyx-providers-flow");
 		t.check(flow.includes("Waiting for sign-in"), `status: ${flow}`);
 		await shot("12-anthropic-browser");
-		await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+		await clickOrFail(".onyx-providers-flow button", "Cancel");
 		await waitFor(main, `true`, "main");
 		for (let i = 0; await connect(port); i++) {
 			t.check(i < 20, `port ${port} still listens after cancel`);
@@ -258,7 +294,7 @@ async function scenario(obs, t) {
 		t.check((await opened())[0].includes("auth.openai.com"), `opened ${(await opened())[0]}`);
 		t.check(await connect(1455), "nothing listens on 1455");
 		await shot("14-codex-browser");
-		await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+		await clickOrFail(".onyx-providers-flow button", "Cancel");
 		await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
 		for (let i = 0; await connect(1455); i++) {
 			t.check(i < 20, "1455 still listens after cancel");
@@ -281,10 +317,10 @@ async function scenario(obs, t) {
 			t.check(/^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(code), `device code: ${code}`);
 			t.check((await opened()).length === 0, "the browser opened before the user asked");
 			await shot("14-codex-device-code");
-			await clickOrFail(".onyx-providers-event button", "Open verification page");
+			await clickOrFail(".onyx-providers-event button.mod-cta");
 			await waitFor(main, `window.__opened.length === 1`, "the verification page opening");
 			t.check((await opened())[0].startsWith("https://auth.openai.com/codex/device"), `opened ${(await opened())[0]}`);
-			await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+			await clickOrFail(".onyx-providers-flow button", "Cancel");
 			await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
 			t.log("device code shown:", code);
 		}
@@ -300,7 +336,7 @@ async function scenario(obs, t) {
 	if (mobile) await t.step("Google Vertex: the API key goes straight in, with no method choice and no file ways", async () => {
 		await openProvider("google-vertex");
 		await typeInto('.onyx-providers input[type="password"]', "fake_vertex_key_for_e2e");
-		await clickOrFail(".onyx-providers button", "Save API Key");
+		await clickOrFail(".onyx-keyrow button", "Save");
 		await waitFor(ui, `document.querySelector(".onyx-providers").innerText.includes("API key saved")`, "API key saved");
 		t.check((await ui(`document.querySelectorAll(".onyx-providers-option").length`)) === 0, "a method choice was shown");
 		t.check((await credentials())["google-vertex"]?.key === "fake_vertex_key_for_e2e", "the key is not stored");
@@ -327,7 +363,7 @@ async function scenario(obs, t) {
 			await waitFor(ui, `!!document.querySelector(".onyx-providers-prompt input")`, "the paste box");
 			t.log("Codex with 1455 busy: no error, paste box shown");
 			await shot("16-codex-port-busy");
-			await clickOrFail(".onyx-providers-flow button", "Cancel sign-in");
+			await clickOrFail(".onyx-providers-flow button", "Cancel");
 			await waitFor(ui, `!document.querySelector(".onyx-providers-flow")`, "cancel");
 			await backToList();
 		} finally {
