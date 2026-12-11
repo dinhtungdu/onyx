@@ -13,12 +13,20 @@ import {
 	type Submission,
 } from "@earendil-works/pi-durable";
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
+import type { UserContent } from "../chat/message.ts";
 
 const ctx = BACKGROUND_CONTEXT;
 
 /** Adapted from Markup's chat, without its capture sentence. */
 export const ONYX_INSTRUCTIONS =
-	"You are Onyx, the user's ongoing assistant for this vault. This is one continuous conversation, not a chat tied to a note or date. Use relevant vault skills, read existing notes for context, and organize or update the appropriate notes. Do not default to a daily note. Ask when intent is unclear. Use earlier conversation context and the user's corrections and preferences to improve future responses.";
+	"You are Onyx, the user's ongoing assistant for this vault. This is one continuous conversation, not a chat tied to a note or date. Use relevant vault skills, read existing notes for context, and organize or update the appropriate notes. Do not default to a daily note. Ask when intent is unclear. Use earlier conversation context and the user's corrections and preferences to improve future responses. A message may end with [Open note: path], the note the user has open. It is only a path: read the note with the read tool when the request is about it. Attachments arrive in the message, labeled [Attached image: name], [Attached text file: name] or [Extracted PDF text: name].";
+
+/** The chosen model cannot read images. Thrown before anything is sent. */
+export class ImageNotSupportedError extends Error {
+	constructor(modelName: string) {
+		super(`${modelName} does not support images. Choose a model with image support.`);
+	}
+}
 
 export interface OnyxChatOptions {
 	/**
@@ -68,9 +76,14 @@ export class OnyxChat {
 	}
 
 	/** Queues behind a running answer (follow-up) and starts one when idle. Resolves once admitted, not answered. */
-	async send(text: string): Promise<Submission> {
+	async send(content: string | UserContent): Promise<Submission> {
 		await this.ensureModel();
-		return this.conv.submit({ type: "input", content: text, whenBusy: "followUp" }, ctx);
+		if (typeof content !== "string" && content.some((b) => b.type === "image")) {
+			const ref = (await this.conv.agent(ctx)).model;
+			const model = ref && this.options.models.getModel(ref.provider, ref.modelId);
+			if (model && !model.input.includes("image")) throw new ImageNotSupportedError(model.name);
+		}
+		return this.conv.submit({ type: "input", content, whenBusy: "followUp" }, ctx);
 	}
 
 	/** Stops the running answer and withdraws queued messages. The partial answer stays, marked aborted. */

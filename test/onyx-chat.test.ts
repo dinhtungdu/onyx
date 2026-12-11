@@ -154,3 +154,34 @@ test("two vaults have separate histories, and deleting one leaves the other", as
 	await b.deleteHistory();
 	expect((await entries(a)).filter((e) => UserEntry.is(e))).toHaveLength(1);
 });
+
+test("an image goes to a model that reads images with its labels, and a text-only model refuses before anything is stored", async () => {
+	const faux = fauxProvider({ models: [{ id: "sees", name: "Sees" }, { id: "blind", name: "Blind", input: ["text"] }] });
+	const { open, model } = setup(faux);
+	const chat = await open();
+	const content = [
+		{ type: "text" as const, text: "what is this?" },
+		{ type: "text" as const, text: "[Open note: Trips/Da Lat.md]" },
+		{ type: "text" as const, text: "[Attached image: a.jpg]" },
+		{ type: "image" as const, data: "QUJD", mimeType: "image/jpeg" },
+	];
+
+	await chat.setModel({ provider: model.provider, modelId: "blind" });
+	const before = (await entries(chat)).length;
+	await expect(chat.send(content)).rejects.toThrow("Blind does not support images. Choose a model with image support.");
+	expect((await entries(chat)).length).toBe(before);
+	// Text and a note path are fine for it.
+	faux.setResponses([fauxAssistantMessage([fauxText("ok")])]);
+	expect((await (await chat.send(content.filter((b) => b.type === "text"))).wait(ctx)).status).toBe("done");
+
+	await chat.setModel({ provider: model.provider, modelId: "sees" });
+	let seen: unknown;
+	faux.setResponses([
+		(context) => {
+			seen = context.messages.filter((m) => m.role === "user").at(-1)?.content;
+			return fauxAssistantMessage([fauxText("a picture")]);
+		},
+	]);
+	expect((await (await chat.send(content)).wait(ctx)).status).toBe("done");
+	expect(seen).toEqual(content);
+});
