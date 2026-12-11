@@ -32,20 +32,27 @@ export default async function (obs, t) {
 			t.log("model:", r.model, "answer:", JSON.stringify(r.text));
 			t.check(!r.error && /onyx/i.test(r.text), `live call failed: ${JSON.stringify(r)}`);
 		});
-		// Desktop streams: many text deltas arrive over time. Android (requestUrl) delivers the whole body at once: the deltas
-		// all arrive together. Logged, not asserted for desktop, because the spread depends on the provider's speed.
-		await t.step("the answer streams on desktop and arrives whole in mobile mode", async () => {
+		// Both platforms stream when the provider allows it: text deltas arrive over time. Through requestUrl they all arrive
+		// together. Copilot answers a CORS preflight only on /chat/completions, so on Android its openai-completions models
+		// stream and its anthropic-messages and openai-responses models arrive whole (no response, so requestUrl takes over).
+		await t.step("the answer streams (desktop: Node fetch, mobile mode: the WebView fetch, whole where the route refuses CORS)", async () => {
 			const r = await obs.eval(`(async () => {
 			  const p = app.plugins.getPlugin('onyx-agent');
 			  const avail = await p.models.getAvailable("github-copilot");
-			  const cheap = avail.find((m) => /mini|haiku|flash|nano/i.test(m.id)) ?? avail[0];
-			  const times = [], t0 = performance.now();
-			  const stream = p.models.stream(cheap, { messages: [{ role: "user", content: "Count from 1 to 40, separated by spaces, with no other text.", timestamp: Date.now() }] });
-			  for await (const e of stream) if (e.type === "text_delta") times.push(Math.round(performance.now() - t0));
-			  return { model: cheap.id, deltas: times.length, firstMs: times[0], lastMs: times.at(-1) };
+			  const out = {};
+			  for (const api of ["openai-completions", "anthropic-messages", "openai-responses"]) {
+			    const m = avail.find((x) => x.api === api);
+			    if (!m) continue;
+			    const times = [], t0 = performance.now();
+			    for await (const e of p.models.stream(m, { messages: [{ role: "user", content: "Write 15 numbered one-sentence facts about the sea, one per line, no other text.", timestamp: Date.now() }] })) if (e.type === "text_delta") times.push(Math.round(performance.now() - t0));
+			    out[api] = { model: m.id, deltas: times.length, spreadMs: times.length ? times.at(-1) - times[0] : 0 };
+			  }
+			  return out;
 			})()`);
-			t.log(`${obs.mobile ? "mobile mode" : "desktop"}: ${r.deltas} text deltas, first at ${r.firstMs} ms, last at ${r.lastMs} ms (spread ${r.lastMs - r.firstMs} ms)`);
-			t.check(r.deltas > 0, `no text deltas: ${JSON.stringify(r)}`);
+			for (const [api, x] of Object.entries(r)) t.log(`${obs.mobile ? "mobile mode" : "desktop"} ${api} (${x.model}): ${x.deltas} text deltas over ${x.spreadMs} ms`);
+			const completions = r["openai-completions"];
+			t.check(Object.values(r).every((x) => x.deltas > 0), `no text deltas: ${JSON.stringify(r)}`);
+			t.check(!completions || completions.spreadMs > 100, `the /chat/completions answer did not stream: ${JSON.stringify(completions)}`);
 		});
 		await t.step("the same model answers in the durable chat", async () => {
 			const r = await obs.eval(`(async () => {
