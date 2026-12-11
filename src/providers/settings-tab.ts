@@ -1,13 +1,14 @@
 // The Onyx settings tab (id "onyx-agent"): the default model, then every provider in `plugin.models`, grouped as Connected and
 // Not configured. Nothing here is a fixed provider list. A provider opens its own page for sign-in, key and disconnect.
 import type { Provider } from "@earendil-works/pi-ai";
-import { PluginSettingTab, Setting, type App } from "obsidian";
+import { PluginSettingTab, SettingGroup, type App } from "obsidian";
 import type OnyxPlugin from "../main.ts";
 import { deviceId } from "./device-id.ts";
 import { ProviderManager } from "./manager.ts";
 import { renderModelSettings } from "./model-settings.ts";
 import { ProviderDetail, statusLabel } from "./provider-detail.ts";
 import { oauthFor } from "./sign-in-ways.ts";
+import { errorRow, fillRow, mutedRow, onTap } from "./ui.ts";
 
 export class OnyxSettingTab extends PluginSettingTab {
 	private readonly manager: ProviderManager;
@@ -36,25 +37,25 @@ export class OnyxSettingTab extends PluginSettingTab {
 		containerEl.addClass("onyx-providers");
 
 		const modelEl = containerEl.createDiv();
-		new Setting(containerEl).setName("Providers").setHeading();
-		new Setting(containerEl).setName("Find a provider").addSearch((search) => {
+		new SettingGroup(containerEl).setHeading("Providers").addSearch((search) => {
 			search.setPlaceholder("Find a provider").setValue(this.search).onChange((value) => {
 				this.search = value;
 				this.renderList();
 			});
 			search.inputEl.ariaLabel = "Find a provider";
 		});
-		this.notice = containerEl.createDiv({ cls: "onyx-providers-error" });
-		this.listEl = containerEl.createDiv();
+		this.notice = containerEl.createDiv();
+		this.listEl = containerEl.createDiv({ cls: "onyx-providers-list" });
 		containerEl.createDiv({
-			cls: "setting-item-description onyx-providers-footer",
-			text: "Credentials stay on this device, in Obsidian's local storage for this vault. Provider billing and subscription terms apply. Choose the model and effort for new chats above.",
+			cls: "onyx-providers-footnote",
+			text: "Keys and sign-ins stay on this device, for this vault only. Provider terms and billing apply.",
 		});
 
 		this.renderList();
 		void this.manager.refresh().then((error) => {
 			if (run !== this.run) return;
-			this.notice?.setText(error ?? "");
+			this.notice?.empty();
+			if (error && this.notice) new SettingGroup(this.notice).addSetting((setting) => errorRow(setting, error));
 			this.renderList();
 			void renderModelSettings(modelEl, this.plugin, () => run === this.run);
 		});
@@ -71,7 +72,7 @@ export class OnyxSettingTab extends PluginSettingTab {
 		if (!el) return;
 		el.empty();
 		if (!this.manager.loaded) {
-			el.createDiv({ cls: "setting-item-description", text: "Loading providers…" });
+			el.createDiv({ cls: "onyx-providers-footnote", text: "Loading providers…" });
 			return;
 		}
 		const query = this.search.trim().toLowerCase();
@@ -79,19 +80,25 @@ export class OnyxSettingTab extends PluginSettingTab {
 			.filter((p) => !query || p.name.toLowerCase().includes(query) || p.id.toLowerCase().includes(query))
 			.sort((a, b) => a.name.localeCompare(b.name));
 		for (const connected of [true, false]) {
-			const group = providers.filter((p) => !!this.manager.statuses.get(p.id)?.connected === connected);
-			new Setting(el).setName(connected ? "Connected" : "Not configured").setHeading();
-			if (!group.length) el.createDiv({ cls: "setting-item-description", text: query ? "No matching providers" : connected ? "No connected providers yet" : "No providers" });
-			for (const provider of group) this.renderRow(el, provider, connected);
+			const rows = providers.filter((p) => !!this.manager.statuses.get(p.id)?.connected === connected);
+			const group = new SettingGroup(el).setHeading(connected ? "Connected" : "Not configured");
+			if (!rows.length) mutedRow(group, query ? "No matching providers" : connected ? "No connected providers yet" : "No providers");
+			for (const provider of rows) this.renderRow(group, provider, connected);
 		}
 	}
 
-	private renderRow(el: HTMLElement, provider: Provider, connected: boolean): void {
-		const setting = new Setting(el)
-			.setName(provider.name)
-			.setDesc(connected ? (statusLabel(this.manager.statuses.get(provider.id)) ?? "Connected") : this.methods(provider))
-			.addButton((button) => button.setButtonText(connected ? "Manage" : "Set up").onClick(() => this.open(provider)));
-		setting.settingEl.dataset.provider = provider.id;
+	private renderRow(group: SettingGroup, provider: Provider, connected: boolean): void {
+		group.addSetting((setting) => {
+			const el = setting.settingEl;
+			el.dataset.provider = provider.id;
+			fillRow(el, {
+				icon: connected ? "circle-check" : oauthFor(provider) ? "user-round" : "key-round",
+				connected,
+				name: provider.name,
+				sub: connected ? (statusLabel(this.manager.statuses.get(provider.id)) ?? "Connected") : this.methods(provider),
+			});
+			onTap(el, () => this.open(provider));
+		});
 	}
 
 	/** What a not configured provider accepts, like Markup: "Subscription sign-in · API key". */
@@ -107,6 +114,7 @@ export class OnyxSettingTab extends PluginSettingTab {
 	private open(provider: Provider): void {
 		this.run++;
 		this.containerEl.empty();
+		this.containerEl.scrollTop = 0;
 		const el = this.containerEl.createDiv();
 		this.detail = new ProviderDetail(el, provider, this.manager, () => this.display());
 		this.detail.render();

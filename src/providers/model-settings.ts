@@ -1,9 +1,10 @@
-// "Default model for new chats" and "Effort": the models of connected providers, saved to `plugin.settings`.
+// The "Chat" group: "Model" and "Effort" for new chats, the models of connected providers, saved to `plugin.settings`.
 // The default applies to new chats only. `OnyxChat` reads it when it opens a conversation, so a chat that exists keeps its model.
 import { clampThinkingLevel, getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { Setting } from "obsidian";
+import { SettingGroup, type Setting } from "obsidian";
 import type OnyxPlugin from "../main.ts";
 import { errorMessage } from "./login-session.ts";
+import { errorRow, mutedRow } from "./ui.ts";
 
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -23,19 +24,31 @@ export async function renderModelSettings(el: HTMLElement, plugin: OnyxPlugin, i
 	const { settings } = plugin;
 	const chosen = () => available.find((m) => m.provider === settings.defaultModel?.provider && m.id === settings.defaultModel?.modelId);
 
-	const modelRow = new Setting(el)
-		.setName("Default model for new chats")
-		.setDesc(failure ?? (available.length ? "Models of connected providers. The open chat keeps its model." : "Connect a provider below to choose a model."));
+	const group = new SettingGroup(el).setHeading("Chat");
+	if (failure) {
+		group.addSetting((setting) => errorRow(setting, failure));
+		return;
+	}
+	if (!available.length) {
+		mutedRow(group, "Connect a provider below first.");
+		return;
+	}
+	let modelRow!: Setting;
+	let effortRow!: Setting;
+	group.addSetting((setting) => (modelRow = setting)).addSetting((setting) => (effortRow = setting));
+	modelRow.setName("Model").setDesc("For new chats. The open chat keeps its model.");
+	effortRow.setName("Effort");
+	for (const row of [modelRow, effortRow]) row.settingEl.addClass("onyx-select-row");
 	const select = modelRow.controlEl.createEl("select", { cls: "dropdown onyx-providers-model" });
-	select.createEl("option", { value: "", text: "Automatic (first available model)" });
-	let group: HTMLOptGroupElement | undefined;
+	select.createEl("option", { value: "", text: "Automatic" });
+	let optGroup: HTMLOptGroupElement | undefined;
 	let groupProvider = "";
 	available.forEach((model, index) => {
-		if (!group || groupProvider !== model.provider) {
+		if (!optGroup || groupProvider !== model.provider) {
 			groupProvider = model.provider;
-			group = select.createEl("optgroup", { attr: { label: name(model.provider) } });
+			optGroup = select.createEl("optgroup", { attr: { label: name(model.provider) } });
 		}
-		group.createEl("option", { value: String(index), text: model.name });
+		optGroup.createEl("option", { value: String(index), text: model.name });
 	});
 	// A saved default whose provider is no longer connected stays visible instead of silently changing.
 	if (settings.defaultModel && !chosen()) {
@@ -46,13 +59,11 @@ export async function renderModelSettings(el: HTMLElement, plugin: OnyxPlugin, i
 		select.value = current ? String(available.indexOf(current)) : "";
 	}
 
-	const effortEl = el.createDiv();
 	const renderEffort = () => {
-		effortEl.empty();
+		effortRow.controlEl.empty();
 		const model = chosen() ?? (settings.defaultModel ? undefined : available[0]);
 		const levels: ModelThinkingLevel[] = model ? getSupportedThinkingLevels(model) : [];
-		const row = new Setting(effortEl).setName("Effort").setDesc("How hard the model thinks in new chats. Levels depend on the model.");
-		const effort = row.controlEl.createEl("select", { cls: "dropdown onyx-providers-effort" });
+		const effort = effortRow.controlEl.createEl("select", { cls: "dropdown onyx-providers-effort" });
 		effort.createEl("option", { value: "", text: "Default" });
 		for (const level of levels) effort.createEl("option", { value: level, text: cap(level) });
 		effort.value = settings.defaultEffort && levels.includes(settings.defaultEffort) ? settings.defaultEffort : "";

@@ -1,24 +1,80 @@
 /* Onyx styles. The chat view and settings threads add their rules here. */
 
-/* Provider settings (src/providers) */
-.onyx-providers .onyx-providers-error { color: var(--text-error); margin: 8px 0; user-select: text; }
-.onyx-providers .onyx-providers-error:empty { display: none; }
-.onyx-providers .onyx-providers-footer { margin-top: 12px; }
-.onyx-providers .onyx-providers-model, .onyx-providers .onyx-providers-effort { max-width: 100%; }
-.onyx-providers .onyx-providers-flow,
-.onyx-providers .onyx-providers-confirm { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
-.onyx-providers .onyx-providers-status { font-weight: var(--font-semibold); }
-.onyx-providers .onyx-providers-flow, .onyx-providers .onyx-providers-confirm { min-width: 0; }
-.onyx-providers .onyx-providers-flow button, .onyx-providers .onyx-providers-confirm button { height: auto; max-width: 100%; white-space: normal; text-align: left; }
-.onyx-providers .onyx-providers-event { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.onyx-providers .onyx-providers-code { font-family: var(--font-monospace); font-size: var(--font-ui-larger); font-weight: var(--font-bold); letter-spacing: 0.12em; user-select: text; overflow-wrap: anywhere; padding: 8px 12px; border-radius: var(--radius-s); background: var(--background-secondary); }
-.onyx-providers .onyx-providers-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.onyx-providers .onyx-providers-prompt { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 0; }
-.onyx-providers .onyx-providers-prompt p { margin: 0; user-select: text; }
-.onyx-providers .onyx-providers-prompt input { width: 100%; }
-.onyx-providers .onyx-providers-option { height: auto; text-align: left; padding: 8px 12px; }
-.onyx-providers .onyx-providers-flow button { align-self: flex-start; }
-.onyx-providers .onyx-providers-prompt button.onyx-providers-option { align-self: stretch; }
+/* Provider settings (src/providers). Every section is an Obsidian SettingGroup (one rounded card, rows divided inside it). */
+/* List rows: an icon, a name with a muted line under it, a chevron. The whole row is the tap target. Obsidian stacks a setting on a phone, so the row layout is set again here. */
+.onyx-providers .setting-group .setting-items .setting-item.onyx-row, .onyx-providers .onyx-providers-option { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; }
+.onyx-providers .setting-group .setting-items .setting-item.onyx-row:active, .onyx-providers .onyx-providers-option:active { background: var(--background-modifier-hover); }
+.onyx-providers .onyx-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.onyx-providers .onyx-row-icon { flex: none; display: flex; justify-content: center; width: 24px; color: var(--text-muted); }
+.onyx-providers .onyx-row-icon svg { width: 18px; height: 18px; }
+.onyx-providers .onyx-row-icon.is-connected { color: var(--color-green); }
+.onyx-providers .onyx-row-text { flex: 1; min-width: 0; }
+.onyx-providers .onyx-row-name, .onyx-providers .onyx-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.onyx-providers .onyx-row-name { font-size: var(--font-ui-medium); font-weight: var(--font-normal); color: var(--text-normal); }
+.onyx-providers .onyx-row-sub { font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.onyx-providers .onyx-row-chevron { flex: none; display: flex; color: var(--text-faint); }
+.onyx-providers .onyx-row-chevron svg { width: 16px; height: 16px; }
+.onyx-providers .onyx-muted-row .setting-item-name, .onyx-providers .onyx-muted-row .setting-item-description { color: var(--text-muted); font-size: var(--font-ui-small); }
+.onyx-providers .setting-group .setting-items .setting-item.onyx-muted-row { min-height: 44px; padding: 8px 12px; }
+.onyx-providers .onyx-providers-footnote { margin: 6px 12px 16px; font-size: var(--font-ui-smaller); line-height: 1.35; color: var(--text-muted); }
+/* The search field: 36 px tall, full width, no empty card under it. */
+.onyx-providers .setting-group-search { padding: 0; background: none; }
+.onyx-providers .setting-group-search .search-input-container::before { background-color: var(--text-faint); top: 8px; }
+.onyx-providers .setting-group .setting-group-search > .search-input-container { margin-inline: 0; }
+.onyx-providers .setting-group-search input[type="search"] { height: 36px; width: 100%; background: var(--setting-items-background); border: 0; box-shadow: none; border-radius: 12px; }
+.onyx-providers > .setting-group, .onyx-providers .onyx-providers-list > .setting-group:first-child { margin-top: var(--size-4-6); }
+.onyx-providers .setting-group .setting-items:empty { display: none; }
+/* Model and effort: the name on the left and the select on the right, one line. A description sits under both, full width. */
+.onyx-providers .setting-group .setting-items .setting-item.onyx-select-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 2px; padding: 8px 12px; }
+.onyx-providers .onyx-select-row .setting-item-info { display: contents; }
+.onyx-providers .onyx-select-row .setting-item-name { grid-area: 1 / 1; }
+.onyx-providers .onyx-select-row .setting-item-description { grid-area: 2 / 1 / 3 / 3; margin: 0; }
+.onyx-providers .setting-group .setting-item.onyx-select-row .setting-item-control { grid-area: 1 / 2; width: auto; max-width: 60vw; min-width: 0; justify-content: flex-end; }
+.onyx-providers .setting-group .setting-item.onyx-select-row .setting-item-control select { width: auto; field-sizing: content; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+/* The provider page: a plain back button, the title, one status line. */
+.onyx-providers .onyx-back { display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px; margin: 0; background: none; border: 0; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-medium); }
+.onyx-providers .onyx-back:hover { background: none; }
+.onyx-providers .onyx-back-icon { display: flex; }
+.onyx-providers .onyx-back-icon svg { width: 20px; height: 20px; }
+/* The back row, title and status start at the group headings' left edge (16 px). The chevron glyph has about 8 px of its own space. */
+.onyx-providers .onyx-detail-title { padding-inline: 16px; font-size: var(--font-ui-larger); font-weight: var(--font-semibold); line-height: 1.25; }
+.onyx-providers .onyx-detail-status { display: flex; align-items: center; gap: 6px; margin: 2px 0 16px; padding-inline: 16px; font-size: var(--font-ui-small); color: var(--text-muted); }
+.onyx-providers .onyx-detail-status.is-connected { color: var(--text-normal); }
+.onyx-providers .onyx-detail-icon { display: flex; color: var(--color-green); }
+.onyx-providers .onyx-detail-icon svg { width: 16px; height: 16px; }
+.onyx-providers .onyx-detail-note { margin: -12px 0 16px; padding-inline: 16px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+/* A running sign-in sits inside the Sign in group, with no box of its own. */
+.onyx-providers .setting-group .setting-items .setting-item.onyx-providers-flow, .onyx-providers .setting-group .setting-items .setting-item.onyx-providers-confirm { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; padding: 12px; }
+.onyx-providers .onyx-providers-status { display: flex; align-items: center; gap: 8px; font-weight: var(--font-semibold); }
+.onyx-providers .onyx-spinner { flex: none; width: 12px; height: 12px; border: 2px solid var(--background-modifier-border-hover); border-top-color: var(--interactive-accent); border-radius: 50%; animation: onyx-spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .onyx-providers .onyx-spinner { animation: none; } }
+.onyx-providers .onyx-flow-help { font-size: var(--font-ui-small); line-height: 1.35; color: var(--text-muted); user-select: text; overflow-wrap: anywhere; }
+.onyx-providers .onyx-providers-event { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.onyx-providers .onyx-providers-code { font-family: var(--font-monospace); font-size: 24px; font-weight: var(--font-bold); letter-spacing: 0.15em; text-align: center; padding: 12px 12px 12px calc(12px + 0.15em); border-radius: 10px; background: var(--background-secondary); user-select: text; overflow-wrap: anywhere; cursor: pointer; }
+.onyx-providers .onyx-providers-buttons, .onyx-providers .onyx-actions { display: flex; align-items: center; gap: 8px; }
+.onyx-providers .onyx-providers-buttons button { flex: 1 1 0; min-width: 0; }
+.onyx-providers .onyx-actions { justify-content: space-between; }
+.onyx-providers .onyx-providers-flow button, .onyx-providers .onyx-providers-confirm button { height: 36px; min-width: 0; max-width: 100%; }
+.onyx-providers .onyx-providers-event > button { width: 100%; }
+.onyx-providers .onyx-quiet, .onyx-providers .onyx-quiet:hover { background: none; box-shadow: none; color: var(--text-muted); }
+.onyx-providers .onyx-providers-prompt { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.onyx-providers .onyx-providers-prompt p { margin: 0; font-size: var(--font-ui-small); user-select: text; }
+.onyx-providers .onyx-providers-prompt input { width: 100%; height: 40px; }
+.onyx-providers .onyx-providers-option { margin: 0 -12px; border-top: 1px solid var(--background-modifier-border); }
+.onyx-providers .onyx-providers-confirm p { margin: 0; font-size: var(--font-ui-small); line-height: 1.35; color: var(--text-muted); user-select: text; }
+/* The API key row: a full-width field and a Save button. */
+.onyx-providers .setting-group .setting-items .setting-item.onyx-keyrow { padding: 8px 12px; }
+.onyx-providers .setting-group .setting-item.onyx-keyrow .setting-item-control { flex: 1; width: 100%; gap: 8px; }
+.onyx-providers .setting-group .setting-item.onyx-keyrow .setting-item-control input { flex: 1; width: auto; min-width: 0; height: 36px; }
+.onyx-providers .setting-group .setting-item.onyx-keyrow .setting-item-control button { flex: none; width: auto; height: 36px; }
+/* Disconnect is plain error-colored text until it is confirmed. */
+.onyx-providers .onyx-danger .onyx-row-name { color: var(--text-error); }
+.onyx-providers .onyx-danger.is-disabled { opacity: 0.5; cursor: default; }
+/* An error is a row with an alert icon and selectable text. */
+.onyx-providers .setting-group .setting-items .setting-item.onyx-providers-error { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--text-error); }
+.onyx-providers .onyx-providers-error .onyx-row-icon { color: var(--text-error); padding-top: 1px; }
+.onyx-providers .onyx-error-text { flex: 1; min-width: 0; font-size: var(--font-ui-small); line-height: 1.35; user-select: text; overflow-wrap: anywhere; }
+.onyx-providers { overflow-x: hidden; }
 
 /* Onyx chat view (src/chat) */
 /* Type: chat text is one step below the note text, so it follows the user's own size. Secondary text is smaller still, but never bigger than 90% of the chat text (Obsidian's small UI size grows on a phone). */
