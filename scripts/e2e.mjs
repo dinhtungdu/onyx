@@ -1,6 +1,7 @@
 // `npm run e2e [-- e2e/engine.mjs ...]`: builds Onyx, starts a headless Obsidian on a throwaway vault, and runs the
 // scenario files in e2e/ (or the ones named) against it. Env: ONYX_E2E_PORT (9333), ONYX_E2E_ROOT, ONYX_E2E_SHOTS,
-// ONYX_E2E_KEEP=1 to keep the temp dir, ONYX_E2E_LIVE=0 to skip scenarios that call a real provider.
+// ONYX_E2E_KEEP=1 to keep the temp dir, ONYX_E2E_LIVE=0 to skip scenarios that call a real provider, ONYX_E2E_MOBILE=1 for
+// mobile mode (emulated mobile, Android code path, any Node or Electron load by the plugin fails the scenario).
 // A scenario file default-exports `async (obs, t) => {}`; `t.step(name, fn)` records a result and `t.check(cond, msg)` fails.
 import { readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,7 +29,7 @@ const t = {
 };
 
 const obs = await startObsidian();
-console.log(`Obsidian is up on port ${obs.port}; root ${obs.root}`);
+console.log(`Obsidian is up on port ${obs.port}${obs.mobile ? " (mobile mode)" : ""}; root ${obs.root}`);
 const builtinProviders = await obs.eval("app.plugins.plugins.onyx.models.getProviders().map((p) => p.id)");
 
 /**
@@ -57,6 +58,9 @@ try {
 		try {
 			await reset();
 			await (await import(pathToFileURL(file).href)).default(obs, t);
+			// Mobile mode: the plugin must not have asked for a Node or Electron package. A scenario that does so on purpose clears the list.
+			const loads = await obs.nodeLoads();
+			if (loads.length) throw new Error(`the plugin tried to load Node packages: ${loads.join(", ")}`);
 		} catch (error) {
 			failures++;
 			console.log(`  FAIL ${file.replace(`${repo}/`, "")} stopped early\n       ${error instanceof Error ? error.message : error}`);

@@ -1,4 +1,4 @@
-// Starts a real Obsidian (Electron) headless under Xvfb with a throwaway config, vault copy and ONYX_HOME, and drives
+// Starts a real Obsidian (Electron) headless under Xvfb with a throwaway config and vault copy, and drives
 // it over the Chrome DevTools port with `agent-browser`. Every thread's e2e scenarios use this.
 //
 //   const obs = await startObsidian({ port: 9333 });
@@ -6,6 +6,13 @@
 //   await obs.tab("settings");                      // Settings opens its own window; "vault" goes back to the vault
 //   await obs.screenshot("name");                    // PNG in obs.shots
 //   await obs.stop();                                // kills only the processes this call started
+//
+// Mobile mode (`ONYX_E2E_MOBILE=1` or `{ mobile: true }`): runs the same desktop Obsidian with `app.emulateMobile(true)`,
+// so `Platform.isMobile` is true and the plugin takes its Android path. Under emulation Obsidian hands plugins a
+// `require` that does not load Node packages: it logs `Attempting to load NodeJS package: "<name>"` and returns null.
+// The harness records every such log in `window.__nodeLoads` (installed before the plugin loads) and `obs.nodeLoads()`
+// reads it, so a scenario run fails when the plugin touched Node or Electron. It also hides the Node globals `process`
+// and `Buffer`, which Android's WebView does not have.
 import { execFile, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -21,10 +28,11 @@ export const VAULT_ID = "e2e";
 /**
  * @param {object} o
  * @param {number} [o.port]  DevTools port. Env ONYX_E2E_PORT, default 9333. Threads use 9333 to 9336.
- * @param {string} [o.root]  Temp root for config, vault and ONYX_HOME. Env ONYX_E2E_ROOT, default a new temp dir.
+ * @param {string} [o.root]  Temp root for config and vault. Env ONYX_E2E_ROOT, default a new temp dir.
  * @param {string} [o.shots] Where screenshots go. Env ONYX_E2E_SHOTS, default `<root>/shots`.
  * @param {string} [o.obsidian] Obsidian binary. Env OBSIDIAN_BIN.
  * @param {boolean} [o.test] Build with test hooks (`plugin.test`). Default true.
+ * @param {boolean} [o.mobile] Mobile mode, see above. Env ONYX_E2E_MOBILE=1.
  */
 export async function startObsidian(o = {}) {
 	const port = Number(o.port ?? process.env.ONYX_E2E_PORT ?? 9333);
@@ -33,12 +41,11 @@ export async function startObsidian(o = {}) {
 	const bin = o.obsidian ?? process.env.OBSIDIAN_BIN ?? join(homedir(), ".local/opt/obsidian-1.15.1-arm64/obsidian");
 	const config = join(root, "config");
 	const vault = join(root, "vault");
-	const home = join(root, "onyx-home");
 	const plugin = join(vault, ".obsidian/plugins/onyx");
+	const mobile = o.mobile ?? process.env.ONYX_E2E_MOBILE === "1";
 	const session = `onyx-${port}`;
 	mkdirSync(join(config, "obsidian"), { recursive: true });
 	mkdirSync(shots, { recursive: true });
-	mkdirSync(home, { recursive: true });
 	cpSync(join(repo, "fixtures/vault"), vault, { recursive: true });
 
 	// The plugin is built into the vault only after Obsidian is up. A vault that has plugins when it opens shows a "Do you
@@ -47,7 +54,7 @@ export async function startObsidian(o = {}) {
 
 	const log = [];
 	const child = spawn("xvfb-run", ["-a", "-s", "-screen 0 1280x800x24", bin, "--no-sandbox", `--remote-debugging-port=${port}`], {
-		env: { ...process.env, XDG_CONFIG_HOME: config, ONYX_HOME: home },
+		env: { ...process.env, XDG_CONFIG_HOME: config },
 		detached: true, // its own process group, so stop() can end exactly what it started
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -83,6 +90,7 @@ export async function startObsidian(o = {}) {
 	 * (it waits a few seconds for it to appear). Any other id is passed through to agent-browser.
 	 */
 	async function tab(id) {
+		if (mobile && ["t1", "vault", "t2", "settings"].includes(id)) return; // Settings opens in the same window on mobile
 		if (id === "t1" || id === "vault") return cli(["tab", "t1"]);
 		if (id !== "t2" && id !== "settings") return cli(["tab", id]);
 		for (let i = 0; ; i++) {
@@ -110,20 +118,45 @@ export async function startObsidian(o = {}) {
 			if (await evaluate("typeof app !== 'undefined' && !!app.workspace && app.workspace.layoutReady").catch(() => false)) break;
 			await sleep(500);
 		}
+		if (mobile) {
+			// emulateMobile reloads the window, and the flag survives the reload.
+			await evaluate("app.emulateMobile(true)").catch(() => {});
+			for (let i = 0; ; i++) {
+				if (i > 60) throw new Error("Mobile emulation did not come up");
+				if (await evaluate("document.body.classList.contains('emulate-mobile') && app.isMobile && app.workspace.layoutReady").catch(() => false)) break;
+				await sleep(500);
+			}
+			await evaluate(`(() => {
+				window.__nodeLoads = [];
+				const original = console.error.bind(console);
+				console.error = (...args) => {
+					const found = /Attempting to load NodeJS package: "([^"]+)"/.exec(String(args[0]?.message ?? args[0]));
+					if (found) window.__nodeLoads.push(found[1]);
+					return original(...args);
+				};
+				// Android's WebView has no Node globals. With them gone, code that checks \`typeof process\` takes its browser path, as it would there.
+				for (const name of ["process", "Buffer"]) Object.defineProperty(window, name, { value: undefined, writable: true, configurable: true });
+				return true;
+			})()`);
+		}
 		await run("node", [join(repo, "esbuild.config.mjs"), ...(o.test === false ? [] : ["--test"]), "--outdir", plugin], { cwd: repo });
 		await evaluate("app.plugins.loadManifests().then(() => true)");
 		// Restricted mode is `localStorage["enable-plugin-<vault id>"]`; setEnable(true) turns it off. No click needed.
 		await evaluate("app.plugins.setEnable(true).then(() => true)");
 		await evaluate('app.plugins.enablePlugin("onyx").then(() => true)');
 		for (let i = 0; !(await evaluate("!!app.plugins.plugins.onyx?.alfred")); i++) {
-			if (i > 60) throw new Error(`The Onyx plugin did not load:\n${log.join("")}`);
+			if (i > 60) throw new Error(`The Onyx plugin did not load. Node packages it asked for: ${JSON.stringify(mobile ? await evaluate("window.__nodeLoads").catch(() => "?") : "n/a")}\n${log.join("")}`);
 			await sleep(500);
 		}
+		const early = mobile ? await evaluate("window.__nodeLoads") : [];
+		if (early.length) throw new Error(`Loading the Onyx plugin asked for Node packages: ${early.join(", ")}`);
 	} catch (error) {
 		await stop();
 		throw error;
 	}
-	return { port, root, vault, home, shots, plugin, eval: evaluate, tab, screenshot, stop, log: () => log.join("") };
+	/** Mobile mode: the Node or Electron packages the plugin asked for so far. Always empty on desktop. */
+	const nodeLoads = async () => (mobile ? await evaluate("window.__nodeLoads") : []);
+	return { port, root, vault, shots, plugin, mobile, eval: evaluate, tab, screenshot, stop, nodeLoads, log: () => log.join("") };
 }
 
 export { repo };
