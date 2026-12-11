@@ -7,8 +7,11 @@ import * as piAi from "@earendil-works/pi-ai";
 import * as piDurable from "@earendil-works/pi-durable";
 import * as piSchema from "@earendil-works/pi-schema";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import * as webSearch from "./engine/tools/web-search.ts";
+import * as webTools from "./engine/tools/web.ts";
+import { platformFetch } from "./fetch.ts";
 import type OnyxPlugin from "./main.ts";
 
 export function installTestHooks(plugin: OnyxPlugin) {
-	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT, requireNode: (name: string) => require(name) };
+	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT, webSearch, webTools, requireNode: (name: string) => require(name), platformFetch };
 }

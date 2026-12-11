@@ -5,8 +5,9 @@ import type { App } from "obsidian";
 import { VaultAccess } from "./tools/access.ts";
 import { skillsExtension } from "./tools/skills.ts";
 import { vaultExtension } from "./tools/vault.ts";
+import { webExtension } from "./tools/web.ts";
 
 export function createExtensions(app: App): Extension[] {
 	const vault = new VaultAccess(app);
-	return [vaultExtension(vault), skillsExtension(vault)];
+	return [vaultExtension(vault), skillsExtension(vault), webExtension(vault)];
 }
