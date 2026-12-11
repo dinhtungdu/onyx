@@ -81,7 +81,7 @@ export async function discoverSkills(vault: VaultAccess): Promise<Skill[]> {
 	const skills: Skill[] = [];
 	for (const path of paths) {
 		try {
-			await vault.abs(path);
+			await vault.check(path);
 			const meta = parseSkill(await vault.app.vault.adapter.read(path));
 			if (!meta || seen.has(meta.name)) continue;
 			seen.add(meta.name);

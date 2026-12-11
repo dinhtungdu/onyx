@@ -1,17 +1,12 @@
 // Alfred's vault tools: list_files, search, read, write, edit and delete_note, plus the prompt sections that go with
 // them. Paths are vault-relative. Writes go through Obsidian (vault.process, vault.modify, fileManager.trashFile) so
-// open editors update and the user's trash setting applies. Listing and searching walk the disk, because they must
-// skip symlinks, which Obsidian's own index does not tell apart.
+// open editors update and the user's trash setting applies. Listing, searching and reading use `vault.adapter`, which
+// works on desktop and Android and also sees hidden folders. No Node here; the symlink checks are in access.ts.
 import { arr, obj, opt, num, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, section, type Extension } from "@earendil-works/pi-durable";
 import { VaultAccess } from "./access.ts";
 import { applyEdits } from "./edits.ts";
 import { isConfigPath, isHidden } from "./paths.ts";
-
-// Node modules load on first use, so the plugin itself loads on Android, which has no Node. A later change replaces
-// these tools' disk access with app.vault.
-const fs = () => import("node:fs/promises");
-const nodePath = () => import("node:path");
 
 const MAX_RESULTS = 200;
 const MAX_ENTRIES = 10_000;
@@ -28,25 +23,29 @@ const outputLimits = { maxLines: MAX_LINES + 100, maxBytes: 128 * 1024 };
 const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
 const bytes = (value: string) => new TextEncoder().encode(value).length;
 
-/** Walks the files under `start` (a folder or one file), skipping hidden entries and symlinks. Stops at 10,000 entries. */
-async function* walk(vault: VaultAccess, start: string, state: { truncated: boolean }): AsyncGenerator<{ path: string; size: number }> {
-	const { readdir, stat } = await fs();
-	const { join } = await nodePath();
-	const abs = await vault.abs(start);
-	const info = await stat(abs).catch(() => undefined);
-	if (!info) throw new Error(`Not found: ${start || "/"}`);
-	if (info.isFile()) return yield { path: start, size: info.size };
+/**
+ * Walks the files under `start` (a folder or one file), skipping hidden entries and symlinks. Stops at 10,000 entries.
+ * Uses `vault.adapter`, which lists the disk on desktop and Android alike, so it sees what the index hides.
+ */
+async function* walk(vault: VaultAccess, start: string, state: { truncated: boolean }): AsyncGenerator<string> {
+	const adapter = vault.app.vault.adapter;
+	await vault.check(start);
+	const info = start ? await adapter.stat(start).catch(() => null) : { type: "folder" };
+	if (!info) throw new Error(`Not found: ${start}`);
+	if (info.type === "file") return yield start;
 	let visited = 0;
 	const folders = [start];
 	for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
-		const entries = (await readdir(join(vault.paths.base, folder), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
+		const { files, folders: dirs } = await adapter.list(folder);
+		const entries = [...files.map((path) => ({ path, dir: false })), ...dirs.map((path) => ({ path, dir: true }))];
+		const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+		entries.sort((a, b) => (name(a.path) < name(b.path) ? -1 : 1));
 		const subfolders: string[] = [];
 		for (const entry of entries) {
 			if (++visited > MAX_ENTRIES) return void (state.truncated = true);
-			const path = folder ? `${folder}/${entry.name}` : entry.name;
-			if (entry.name.startsWith(".") || entry.isSymbolicLink() || isConfigPath(path, vault.paths.configDir)) continue;
-			if (entry.isDirectory()) subfolders.push(path);
-			else if (entry.isFile()) yield { path, size: (await stat(join(vault.paths.base, path))).size };
+			if (name(entry.path).startsWith(".") || isConfigPath(entry.path, vault.paths.configDir) || (await vault.isSymlink(entry.path))) continue;
+			if (entry.dir) subfolders.push(entry.path);
+			else yield entry.path;
 		}
 		folders.push(...subfolders.reverse());
 	}
@@ -54,29 +53,28 @@ async function* walk(vault: VaultAccess, start: string, state: { truncated: bool
 
 async function discover(vault: VaultAccess, input: string | undefined, query?: string): Promise<string> {
 	const needle = query?.toLowerCase();
-	const { readFile } = await fs();
-	const { join } = await nodePath();
+	const adapter = vault.app.vault.adapter;
 	const results: string[] = [];
 	const state = { truncated: false };
 	let skipped = 0;
-	scan: for await (const file of walk(vault, vault.path(input), state)) {
+	scan: for await (const path of walk(vault, vault.path(input), state)) {
 		if (needle === undefined) {
-			results.push(file.path);
+			results.push(path);
 			if (results.length === MAX_RESULTS) {
 				state.truncated = true;
 				break;
 			}
 			continue;
 		}
-		if (!/\.(md|markdown|txt)$/i.test(file.path)) continue;
-		if (file.size > MAX_SEARCH_FILE) {
+		if (!/\.(md|markdown|txt)$/i.test(path)) continue;
+		if (((await adapter.stat(path))?.size ?? 0) > MAX_SEARCH_FILE) {
 			skipped++;
 			continue;
 		}
-		const lines = (await readFile(join(vault.paths.base, file.path), "utf8")).split("\n");
+		const lines = (await adapter.read(path)).split("\n");
 		for (const [index, line] of lines.entries()) {
 			if (!line.toLowerCase().includes(needle)) continue;
-			results.push(`${file.path}:${index + 1}:${line.slice(0, MAX_LINE)}`);
+			results.push(`${path}:${index + 1}:${line.slice(0, MAX_LINE)}`);
 			if (results.length === MAX_RESULTS) {
 				state.truncated = true;
 				break scan;
@@ -147,9 +145,9 @@ export function vaultExtension(vault: VaultAccess): Extension {
 		replay: "safe",
 		execute: async ({ path, offset, limit }) => {
 			const rel = vault.file(path);
-			const { stat } = await fs();
-			const info = await stat(await vault.abs(rel)).catch(() => undefined);
-			if (!info?.isFile()) throw new Error(`Could not read ${rel}: it is not a file in the vault.`);
+			await vault.check(rel);
+			const info = await app.vault.adapter.stat(rel).catch(() => null);
+			if (info?.type !== "file") throw new Error(`Could not read ${rel}: it is not a file in the vault.`);
 			if (info.size > MAX_READ_FILE) throw new Error(`Could not read ${rel}: it is larger than 10 MiB.`);
 			const content = await app.vault.adapter.read(rel);
 			if (content.includes("\0")) throw new Error(`Could not read ${rel}: it is not a text file.`);
@@ -166,7 +164,7 @@ export function vaultExtension(vault: VaultAccess): Extension {
 		}),
 		execute: async ({ path, content }) => {
 			const rel = vault.file(path);
-			await vault.abs(rel);
+			await vault.check(rel);
 			const file = app.vault.getFileByPath(rel);
 			if (file) await app.vault.modify(file, content);
 			else {
@@ -196,7 +194,7 @@ export function vaultExtension(vault: VaultAccess): Extension {
 		}),
 		execute: async ({ path, edits }) => {
 			const rel = vault.file(path);
-			await vault.abs(rel);
+			await vault.check(rel);
 			if (!(await app.vault.adapter.exists(rel))) throw new Error(`Could not edit ${rel}: it does not exist. Use write to create it.`);
 			const apply = (data: string) => applyEdits(data, edits, rel);
 			const file = app.vault.getFileByPath(rel);
@@ -212,7 +210,7 @@ export function vaultExtension(vault: VaultAccess): Extension {
 		parameters: obj({ path: str({ description: "Vault path of the note to delete" }) }),
 		execute: async ({ path }) => {
 			const rel = vault.file(path);
-			await vault.abs(rel);
+			await vault.check(rel);
 			const file = app.vault.getFileByPath(rel);
 			if (file?.extension.toLowerCase() !== "md") throw new Error(`Could not delete ${rel}: it is not a note in the vault.`);
 			await app.fileManager.trashFile(file);

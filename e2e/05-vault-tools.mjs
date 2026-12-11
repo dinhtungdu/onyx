@@ -176,31 +176,35 @@ export default async function (obs, t) {
 		t.check(existsSync(fileOf("Small rituals.md")), "other notes must stay");
 	});
 
+	// The symlink checks are desktop only: Android has no Node to follow a link with. In mobile mode the symlink
+	// parts of this step are skipped; ../, absolute paths and the config folder are still refused.
+	const links = !obs.mobile;
 	await t.step("../, absolute paths, the config folder and symlinks out of the vault are refused", async () => {
 		for (const leftover of ["Bulk", "Long.md", "Wide.md"]) rmSync(fileOf(leftover), { recursive: true, force: true });
 		const outside = join(obs.root, "outside");
 		mkdirSync(outside, { recursive: true });
 		writeFileSync(join(outside, "secret.md"), "SECRET-OUTSIDE\n");
-		symlinkSync(outside, fileOf("Link"));
-		symlinkSync(join(outside, "secret.md"), fileOf("Linked secret.md"));
-		for (const path of ["../outside/secret.md", "Ideas/../../outside/secret.md", "..", "Link/secret.md", "Linked secret.md", `${outside}/secret.md`, ".obsidian/app.json"]) {
+		if (links) {
+			symlinkSync(outside, fileOf("Link"));
+			symlinkSync(join(outside, "secret.md"), fileOf("Linked secret.md"));
+		} else t.log("mobile mode: symlink checks skipped");
+		for (const path of ["../outside/secret.md", "Ideas/../../outside/secret.md", "..", ...(links ? ["Link/secret.md", "Linked secret.md"] : []), `${outside}/secret.md`, ".obsidian/app.json"]) {
 			const r = await T("read", { path });
 			t.check(r.error && !r.text.includes("SECRET-OUTSIDE"), `read ${path}: ${JSON.stringify(r)}`);
 		}
 		t.check(/inside the vault/.test((await T("read", { path: "../outside/secret.md" })).text), "../ should say why");
-		t.check(/outside the vault/.test((await T("read", { path: "Link/secret.md" })).text), "a symlink out should say why");
+		if (links) t.check(/outside the vault/.test((await T("read", { path: "Link/secret.md" })).text), "a symlink out should say why");
 		for (const [name, args] of [
 			["write", { path: "../evil.md", content: "x" }],
-			["write", { path: "Link/evil.md", content: "x" }],
-			["write", { path: "Link/deep/evil.md", content: "x" }],
-			["write", { path: "Linked secret.md", content: "OVERWRITTEN" }],
+			...(links ? [["write", { path: "Link/evil.md", content: "x" }], ["write", { path: "Link/deep/evil.md", content: "x" }], ["write", { path: "Linked secret.md", content: "OVERWRITTEN" }]] : []),
 			["write", { path: ".obsidian/evil.json", content: "{}" }],
-			["edit", { path: "Linked secret.md", edits: [{ oldText: "SECRET", newText: "CHANGED" }] }],
+			...(links ? [["edit", { path: "Linked secret.md", edits: [{ oldText: "SECRET", newText: "CHANGED" }] }]] : []),
 			["edit", { path: "../outside/secret.md", edits: [{ oldText: "SECRET", newText: "CHANGED" }] }],
-			["delete_note", { path: "Linked secret.md" }],
-			["list_files", { path: "Link" }],
+			...(links ? [["delete_note", { path: "Linked secret.md" }], ["list_files", { path: "Link" }]] : []),
 			["list_files", { path: "../outside" }],
-			["search", { query: "SECRET", path: "Link" }],
+			["list_files", { path: ".obsidian" }],
+			["search", { query: "SECRET", path: ".obsidian" }],
+			...(links ? [["search", { query: "SECRET", path: "Link" }]] : []),
 		]) {
 			const r = await T(name, args);
 			t.check(r.error && !r.text.includes("SECRET-OUTSIDE"), `${name} ${JSON.stringify(args)} should be refused: ${JSON.stringify(r)}`);
@@ -214,7 +218,7 @@ export default async function (obs, t) {
 		t.check(leak === "No results.", `search followed a symlink out of the vault: ${leak}`);
 		// An absolute path to a note inside the vault is fine.
 		t.check((await ok("read", { path: `${obs.vault}/Small rituals.md` })).startsWith("# Small rituals"), "absolute path inside the vault");
-		t.log("refused: ../, absolute, config folder, symlinked folder and file, for read, write, edit, delete_note, list_files, search");
+		t.log(links ? "refused: ../, absolute, config folder, symlinked folder and file, for read, write, edit, delete_note, list_files, search" : "refused: ../, absolute and config folder, for read, write, edit, list_files, search (symlinks skipped in mobile mode)");
 	});
 
 	await t.step("load_skill keeps a skill active; it is in the prompt from the next request and after a reload", async () => {

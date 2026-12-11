@@ -1,4 +1,4 @@
-// What the vault tools share: the vault's place on disk and the check that a path stays inside it.
+// What the vault tools share: the path rules and the desktop-only checks for symlinks.
 import type { App } from "obsidian";
 import { isMobile } from "../../platform.ts";
 import { resolveVaultFile, resolveVaultPath, type VaultPaths } from "./paths.ts";
@@ -23,22 +23,20 @@ export class VaultAccess {
 	}
 
 	/**
-	 * The absolute path of a vault-relative path, after checking where it really points. A symlink in the vault that
-	 * leads outside it is refused, also for a file or folder that does not exist yet (its nearest existing parent counts).
+	 * Refuses a path that leaves the vault through a symlink, also for a file or folder that does not exist yet (its
+	 * nearest existing parent counts). Desktop only: Android has no Node, and its vault has no symlinks to follow.
 	 */
-	async abs(rel: string): Promise<string> {
-		// No Node on Android, so no symlink check there. Wave 2b moves these tools to app.vault.
-		if (isMobile()) return rel;
-		// Loaded here, not at the top, so the plugin loads on Android, which has no Node. Wave 2b replaces this with app.vault.
+	async check(rel: string): Promise<void> {
+		if (isMobile()) return;
+		// Loaded here, not at the top, so the plugin loads on Android, which has no Node.
 		const { realpath } = await import("node:fs/promises");
 		const { dirname, join, sep } = await import("node:path");
 		const real = await (this.realBase ??= realpath(this.paths.base));
-		const abs = join(this.paths.base, rel);
-		let probe = abs;
+		let probe = join(this.paths.base, rel);
 		for (;;) {
 			try {
 				const target = await realpath(probe);
-				if (target === real || target.startsWith(real + sep)) return abs;
+				if (target === real || target.startsWith(real + sep)) return;
 				throw new Error(`Path is outside the vault: ${rel}`);
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -47,5 +45,13 @@ export class VaultAccess {
 				probe = parent;
 			}
 		}
+	}
+
+	/** True when the path is itself a symlink. Listings skip these. Desktop only, like `check`. */
+	async isSymlink(rel: string): Promise<boolean> {
+		if (isMobile()) return false;
+		const { lstat } = await import("node:fs/promises");
+		const { join } = await import("node:path");
+		return (await lstat(join(this.paths.base, rel)).catch(() => undefined))?.isSymbolicLink() ?? false;
 	}
 }
