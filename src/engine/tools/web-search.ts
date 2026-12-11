@@ -56,28 +56,47 @@ export function parseExa(body: string, count: number): SearchResult[] {
 	return results.slice(0, count);
 }
 
-/** The results on DuckDuckGo's HTML page. Needs `DOMParser`, so it runs in Obsidian, not in plain Node. */
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** A piece of HTML as plain text: tags dropped, entities decoded. */
+function plainText(html: string): string {
+	return html
+		.replace(/<[^>]*>/g, "")
+		.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+			const lower = code.toLowerCase();
+			const point = lower.startsWith("#x") ? parseInt(lower.slice(2), 16) : lower.startsWith("#") ? parseInt(lower.slice(1), 10) : NaN;
+			return Number.isNaN(point) ? ENTITIES[lower] ?? whole : String.fromCodePoint(point);
+		})
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+/**
+ * The results on DuckDuckGo's HTML page. Plain text matching, not a DOM, so it runs in Node too (and so in unit tests).
+ * Each result is a `<div class="result ...">` with an `a.result__a` (title, and a redirect link whose `uddg` holds the real
+ * address) and an `a.result__snippet`. Ads have the class `result--ad`.
+ */
 export function parseDuckDuckGo(html: string, pageUrl: string, count: number): SearchResult[] {
-	const document = new DOMParser().parseFromString(html, "text/html");
-	if (document.querySelector(".anomaly-modal__box, #challenge-form")) throw new Error("DuckDuckGo asked for a bot check");
+	if (/anomaly-modal__box|challenge-form/.test(html)) throw new Error("DuckDuckGo asked for a bot check");
 	const results: SearchResult[] = [];
-	for (const container of Array.from(document.querySelectorAll(".result"))) {
-		if (container.classList.contains("result--ad")) continue;
-		const anchor = container.querySelector(".result__a");
-		const title = anchor?.textContent?.trim() ?? "";
-		const href = anchor?.getAttribute("href")?.trim() ?? "";
+	const anchor = (block: string, name: string) => block.match(new RegExp(`<a\\b([^>]*\\bclass="[^"]*\\b${name}\\b[^"]*"[^>]*)>([\\s\\S]*?)</a>`));
+	for (const block of html.split(/(?=<div class="(?:[^"]*\s)?result(?:\s[^"]*)?")/).slice(1)) {
+		if (/^<div class="[^"]*\bresult--ad\b/.test(block)) continue;
+		const link = anchor(block, "result__a");
+		const title = plainText(link?.[2] ?? "");
+		const href = plainText(link?.[1]?.match(/\bhref="([^"]*)"/)?.[1] ?? "");
 		let url: string | null = null;
 		try {
 			// Results are links through DuckDuckGo's redirect; the real address is in `uddg`.
-			const link = new URL(href, pageUrl);
-			const target = new URL(link.searchParams.get("uddg") ?? link.href);
+			const redirect = new URL(href, pageUrl);
+			const target = new URL(redirect.searchParams.get("uddg") ?? redirect.href);
 			if (target.protocol === "http:" || target.protocol === "https:") url = target.href;
 		} catch {}
 		if (!title || !url) continue;
-		results.push({ title, url, snippet: container.querySelector(".result__snippet")?.textContent?.trim() ?? "" });
+		results.push({ title, url, snippet: plainText(anchor(block, "result__snippet")?.[2] ?? "") });
 		if (results.length >= count) break;
 	}
-	if (results.length === 0 && !document.querySelector(".no-results__message")) throw new Error("DuckDuckGo returned no readable results");
+	if (results.length === 0 && !/no-results/.test(html)) throw new Error("DuckDuckGo returned no readable results");
 	return results;
 }
 
