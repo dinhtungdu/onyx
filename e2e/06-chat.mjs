@@ -307,6 +307,27 @@ export default async function (obs, t) {
 		t.check(down.btn === "none" && down.gap < 4, JSON.stringify(down));
 	});
 
+	if (mobile) await t.step("keyboard: with the keyboard open the box ends just above it and the newest message stays in view; closed, nothing moves", async () => {
+		const KB = 300;
+		const keyboard = (open) => obs.eval(`(() => { document.documentElement.style.setProperty("--keyboard-height", ${open ? `"${KB}px"` : `"0px"`}); window.dispatchEvent(new Event(${open ? `"keyboardWillShow"` : `"keyboardWillHide"`})); return true; })()`);
+		const read = () => dom(`(() => { const c = root.querySelector(".onyx-chat-composer").getBoundingClientRect(), s = root.querySelector(".onyx-chat-scroll"), a = [...root.querySelectorAll(".onyx-chat-answer")].at(-1).getBoundingClientRect(); return { bottom: Math.round(c.bottom), inner: window.innerHeight, scrollH: s.clientHeight, gap: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), answerShown: a.bottom <= s.getBoundingClientRect().bottom + 1 }; })()`);
+		await dom(`(() => { const s = root.querySelector(".onyx-chat-scroll"); s.scrollTop = s.scrollHeight; s.dispatchEvent(new Event("scroll")); return true; })()`);
+		await sleep(200);
+		const closed = await read();
+		await keyboard(true);
+		await sleep(300);
+		const open = await read();
+		// The composer's bottom edge is within 8 px of the keyboard's top, the transcript is shorter, and it is still scrolled to the newest message.
+		const toKeyboard = open.inner - KB - open.bottom;
+		t.check(toKeyboard >= 0 && toKeyboard <= 8, `box is ${toKeyboard} px above the keyboard: ${JSON.stringify({ closed, open })}`);
+		t.check(open.scrollH < closed.scrollH && open.gap < 4 && open.answerShown, `transcript with the keyboard open: ${JSON.stringify({ closed, open })}`);
+		await obs.screenshot("chat-13a-keyboard-open");
+		await keyboard(false);
+		await sleep(300);
+		const after = await read();
+		t.check(after.bottom === closed.bottom && after.scrollH === closed.scrollH && after.gap < 4, `after the keyboard closes: ${JSON.stringify({ closed, after })}`);
+	});
+
 	await t.step("header menu: grouped-by-provider searchable model picker switches the model; effort and 'use for new chats'", async () => {
 		await openMenu();
 		await shotAll("15-header-menu");

@@ -145,6 +145,8 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.onyx-chat { padding-b
 .onyx-chat .onyx-chat-bar-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--onyx-small); }
 .workspace-drawer .onyx-chat .onyx-chat-bar { display: flex; }
 .onyx-chat .onyx-chat-bar .clickable-icon { width: 36px; height: 32px; justify-content: center; }
+/* The on-screen keyboard: view.ts sets --onyx-lift so a phone drawer's chat ends at the keyboard's top (the keyboard closed: 0, no change). */
+.is-mobile .workspace-drawer .view-content.onyx-chat { height: calc(100% - var(--onyx-lift, 0px)); }
 /* On a phone the chat must never scroll sideways: long words, code and tables wrap or scroll inside themselves. */
 .is-mobile .onyx-chat { min-height: 0; overflow: hidden; }
 .is-mobile .onyx-chat .onyx-chat-scroll { overflow-x: hidden; overscroll-behavior: contain; }

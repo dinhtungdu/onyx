@@ -180,6 +180,12 @@ export class OnyxView extends ItemView {
 		const resize = new ResizeObserver(() => this.following && this.scrollToBottom());
 		resize.observe(this.scroller);
 		this.register(() => resize.disconnect());
+		// Obsidian lifts the main window above the keyboard (--keyboard-height) but not a phone drawer, where Onyx lives. Shrink the view so it ends at the keyboard's top; the drawer's bottom rows go under it.
+		const lift = () => this.liftAboveKeyboard();
+		for (const name of ["keyboardWillShow", "keyboardWillHide"]) {
+			window.addEventListener(name, lift);
+			this.register(() => window.removeEventListener(name, lift));
+		}
 		this.toLatest.toggle(false);
 		this.paint();
 		await Promise.all([this.attach(), this.refreshModels()]);
@@ -300,6 +306,17 @@ export class OnyxView extends ItemView {
 	private scrollToBottom() {
 		this.scroller.scrollTop = this.scroller.scrollHeight;
 		this.toLatest.toggle(false);
+	}
+
+	/** Makes the view end at the top of the on-screen keyboard (CSS reads --onyx-lift), and stays on the newest message. */
+	private liftAboveKeyboard() {
+		const view = this.contentEl;
+		const follow = this.following;
+		view.style.setProperty("--onyx-lift", "0px");
+		const keyboard = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--keyboard-height")) || 0;
+		const lift = keyboard > 0 ? Math.max(0, Math.round(view.getBoundingClientRect().bottom - (window.innerHeight - keyboard))) : 0;
+		view.style.setProperty("--onyx-lift", `${lift}px`);
+		if (follow) this.scrollToBottom();
 	}
 
 	private growInput() {
