@@ -42,6 +42,7 @@ export class OnyxView extends ItemView {
 
 	private generation = 0;
 	private closed = false;
+	private buttonIcon?: string;
 	private watch?: { stop(): unknown };
 	private transcript?: ConversationTranscript;
 	private latest?: TranscriptView;
@@ -307,7 +308,9 @@ export class OnyxView extends ItemView {
 		const draft = this.input.value.trim() || this.attachments.length > 0;
 		const stop = busy && !draft;
 		this.button.toggle(busy || !!draft);
-		setIcon(this.button, stop ? "square" : "arrow-up");
+		// Drawing an icon rebuilds its SVG, and this runs on every keystroke, so only do it when the icon changes.
+		const icon = stop ? "square" : "arrow-up";
+		if (icon !== this.buttonIcon) setIcon(this.button, (this.buttonIcon = icon));
 		this.button.setAttr("aria-label", stop ? "Stop response" : busy ? "Queue message" : "Send message");
 		this.button.toggleClass("is-stop", stop);
 		this.button.disabled = !stop && (connected === false || this.importing > 0);
