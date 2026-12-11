@@ -12,7 +12,7 @@
 // `require` that does not load Node packages: it logs `Attempting to load NodeJS package: "<name>"` and returns null.
 // The harness records every such log in `window.__nodeLoads` (installed before the plugin loads) and `obs.nodeLoads()`
 // reads it, so a scenario run fails when the plugin touched Node or Electron. It also hides the Node globals `process`
-// and `Buffer`, which Android's WebView does not have.
+// and `Buffer`, which Android's WebView does not have. The page is sized 390x844, a phone screen (ONYX_E2E_VIEWPORT=WxH changes it).
 import { execFile, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -126,6 +126,9 @@ export async function startObsidian(o = {}) {
 				if (await evaluate("document.body.classList.contains('emulate-mobile') && app.isMobile && app.workspace.layoutReady").catch(() => false)) break;
 				await sleep(500);
 			}
+			// A phone's screen. The window is 1280x800, so set the page size the way a phone has it. Env ONYX_E2E_VIEWPORT=WxH overrides it.
+			const [width, height] = (process.env.ONYX_E2E_VIEWPORT ?? "390x844").split("x");
+			await cli(["set", "viewport", width, height]);
 			await evaluate(`(() => {
 				window.__nodeLoads = [];
 				const original = console.error.bind(console);
