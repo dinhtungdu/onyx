@@ -49,3 +49,29 @@ test("a failed run shows its reason only when idle; queued messages come from th
 	const busy = project({ items: [user(1, "hi")], docs: { "pi.live": { run: {}, runFailure: { reason: "aborted" } } } });
 	expect(busy.failure).toBeUndefined();
 });
+
+test("a user message with a note path, an image and files shows as text, note and attachments, not raw labels", () => {
+	const content: any[] = [
+		{ type: "text", text: "Add this receipt" },
+		{ type: "text", text: "[Open note: Trips/Da Lat.md]" },
+		{ type: "text", text: "[Attached image: receipt.jpg]" },
+		{ type: "image", data: "QUJD", mimeType: "image/jpeg" },
+		{ type: "text", text: "[Attached text file: list.csv]\na,b\n1,2" },
+		{ type: "text", text: "[Extracted PDF text: bill.pdf]\nTotal 245,000" },
+	];
+	const source: ChatSource = { items: [{ kind: "entry", entry: { id: 1, kind: "pi.user", model: [{ role: "user", content }] } }], docs: {} };
+	const turn = project(source).turns[0]!;
+	expect(turn.prompt).toBe("Add this receipt");
+	expect(turn.note).toBe("Trips/Da Lat.md");
+	expect(turn.attachments).toEqual([
+		{ name: "receipt.jpg", kind: "image", image: { data: "QUJD", mimeType: "image/jpeg" } },
+		{ name: "list.csv", kind: "file" },
+		{ name: "bill.pdf (text only)", kind: "file" },
+	]);
+});
+
+test("a typed line that only looks like a label stays text", () => {
+	const turn = project({ items: [user(1, "[Open note: x.md]")], docs: {} }).turns[0]!;
+	expect(turn.note).toBeUndefined();
+	expect(turn.prompt).toBe("[Open note: x.md]");
+});

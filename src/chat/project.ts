@@ -1,12 +1,13 @@
 // Turns what the conversation watch gives (entries plus the `pi.live`, `pi.inbox` and `pi.agent` docs) into the
 // turns the chat view draws. Pure data in, plain objects out, so it is easy to test. Follows Markup's projection.
+import { parseUser, type ShownAttachment } from "./message.ts";
 
 /** The parts of a pi-ai message the chat reads. Entries from a watch are JSON, so this is all structural. */
 type Block =
 	| { type: "text"; text: string }
 	| { type: "thinking"; thinking: string; redacted?: boolean }
 	| { type: "toolCall"; id: string; name: string; arguments: Record<string, unknown> }
-	| { type: "image" };
+	| { type: "image"; data: string; mimeType: string };
 interface Message {
 	role: string;
 	content?: string | Block[];
@@ -50,8 +51,11 @@ export type WorkItem =
 
 export interface ChatTurn {
 	id: string;
-	/** Absent when the window starts in the middle of a turn. */
+	/** The typed text. Absent when the window starts in the middle of a turn. */
 	prompt?: string;
+	/** The note that was open when the message was sent. */
+	note?: string;
+	attachments: ShownAttachment[];
 	work: WorkItem[];
 	answer: string;
 	working: boolean;
@@ -190,21 +194,26 @@ export function project(source: ChatSource): ChatState {
 		const m = e.model?.[0];
 		if (e.kind === "pi.user" && m) {
 			finish(false);
-			turns.push({ id: String(e.id), prompt: messageText(m.content), work: [], answer: "", working: false });
+			const shown = parseUser(m.content as string | Block[]);
+			turns.push({ id: String(e.id), prompt: shown.text, note: shown.note, attachments: shown.attachments, work: [], answer: "", working: false });
 		} else if (e.kind === "pi.assistant" && m) {
-			if (!turns.length) turns.push({ id: `before-${e.id}`, work: [], answer: "", working: false });
+			if (!turns.length) turns.push({ id: `before-${e.id}`, attachments: [], work: [], answer: "", working: false });
 			pending.push({ key: String(e.id), message: m });
 		}
 	}
 	if (liveMessage && JSON.stringify(liveMessage.content) !== JSON.stringify(pending.at(-1)?.message.content)) {
-		if (!turns.length) turns.push({ id: "live-start", work: [], answer: "", working: false });
+		if (!turns.length) turns.push({ id: "live-start", attachments: [], work: [], answer: "", working: false });
 		pending.push({ key: "live", message: liveMessage });
 	}
 	finish(busy);
 
 	const queued = ((source.docs["pi.inbox"]?.items ?? []) as any[])
 		.filter((i) => i.mode !== "write")
-		.map((i) => ({ id: String(i.id), text: messageText(i.content) }));
+		.map((i) => {
+			const shown = parseUser(i.content);
+			const files = shown.attachments.length;
+			return { id: String(i.id), text: shown.text || (files ? `${files} attachment${files === 1 ? "" : "s"}` : "") };
+		});
 	const failure = !busy && live.runFailure ? { reason: live.runFailure.reason as string, text: describeFailure(live.runFailure) } : undefined;
 	const agent = source.docs["pi.agent"] ?? {};
 	return {

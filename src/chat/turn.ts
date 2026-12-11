@@ -134,10 +134,36 @@ function workRow(item: WorkItem): Row<WorkItem> {
 	return { el: row.el, update: (i) => i.kind === "tool" && row.update(i.tool) };
 }
 
+/** The note chip, image thumbnails and file chips of a sent message. */
+function drawMedia(media: HTMLElement, turn: ChatTurn) {
+	media.empty();
+	media.toggle(!!turn.note || turn.attachments.length > 0);
+	if (turn.note) {
+		const chip = media.createDiv({ cls: "onyx-chat-chip is-note", attr: { title: turn.note } });
+		setIcon(chip.createSpan({ cls: "onyx-chat-chip-icon" }), "file-text");
+		chip.createSpan({ cls: "onyx-chat-chip-name", text: noteTitle(turn.note) });
+	}
+	for (const a of turn.attachments) {
+		if (a.image) {
+			media.createEl("img", { cls: "onyx-chat-thumb", attr: { src: `data:${a.image.mimeType};base64,${a.image.data}`, alt: a.name, title: a.name } });
+			continue;
+		}
+		const chip = media.createDiv({ cls: "onyx-chat-chip", attr: { title: a.name } });
+		setIcon(chip.createSpan({ cls: "onyx-chat-chip-icon" }), "file");
+		chip.createSpan({ cls: "onyx-chat-chip-name", text: a.name });
+	}
+}
+
+/** `Folder/My note.md` shows as `My note`. */
+export const noteTitle = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/i, "");
+
 export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<ChatTurn> {
 	return () => {
 		const el = createDiv({ cls: "onyx-chat-turn" });
 		const prompt = el.createDiv({ cls: "onyx-chat-user" });
+		const media = prompt.createDiv({ cls: "onyx-chat-user-media" });
+		const promptText = prompt.createDiv({ cls: "onyx-chat-user-text" });
+		let mediaKey = "";
 		const work = el.createDiv({ cls: "onyx-chat-work" });
 		const head = work.createEl("button", { cls: "onyx-chat-work-head clickable-icon", attr: { "aria-expanded": "false" } });
 		setIcon(head.createSpan({ cls: "onyx-chat-chevron" }), "chevron-right");
@@ -168,7 +194,13 @@ export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<Cha
 				if (wasWorking !== next.working) override = undefined;
 				wasWorking = next.working;
 				prompt.toggle(next.prompt !== undefined);
-				setText(prompt, next.prompt ?? "");
+				promptText.toggle(!!next.prompt);
+				setText(promptText, next.prompt ?? "");
+				const key = JSON.stringify([next.note, next.attachments.map((a) => [a.name, a.image?.data.length])]);
+				if (key !== mediaKey) {
+					mediaKey = key;
+					drawMedia(media, next);
+				}
 				// Show the disclosure while working even with no work yet, so a new message gets feedback at once.
 				work.toggle(next.work.length > 0 || next.working);
 				work.toggleClass("is-working", next.working);
