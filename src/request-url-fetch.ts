@@ -1,6 +1,6 @@
-// A fetch over Obsidian's `requestUrl`, for Android, where there is no Node. `requestUrl` is the only request Obsidian
-// offers that CORS does not block there. It cannot stream or be cancelled: the whole body arrives at once, and an
-// abort rejects the fetch while the request finishes unseen.
+// A fetch over Obsidian's `requestUrl`, for Android, where there is no Node. It is the fallback (see mobile-fetch.ts)
+// for hosts whose CORS blocks the WebView's fetch, because `requestUrl` is not subject to CORS. It cannot stream or be
+// cancelled: the whole body arrives at once, and an abort rejects the fetch while the request finishes unseen.
 import type { RequestUrlParam, RequestUrlResponse } from "obsidian";
 
 type RequestUrl = (request: RequestUrlParam) => Promise<RequestUrlResponse>;
