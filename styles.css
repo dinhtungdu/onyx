@@ -73,3 +73,41 @@
 .onyx-chat-picker .onyx-chat-pick { display: flex; align-items: center; gap: 8px; }
 .onyx-chat-picker .onyx-chat-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onyx-chat-picker .onyx-chat-pick-provider { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+/* Alfred chat on a phone. Only `.is-mobile` rules, so desktop keeps its look. */
+.onyx-chat .onyx-chat-bar { display: none; align-items: center; gap: 6px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--background-modifier-border); }
+.onyx-chat .onyx-chat-bar-model { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--font-ui-small); }
+/* A drawer hides the view header, so its menu button lives in the view itself. */
+.workspace-drawer .onyx-chat .onyx-chat-bar { display: flex; }
+.is-mobile .onyx-chat { min-height: 0; overflow: hidden; }
+.is-mobile .onyx-chat .onyx-chat-scroll { overflow-x: hidden; overscroll-behavior: contain; padding: 12px 12px 4px; }
+.is-mobile .onyx-chat .onyx-chat-bar .clickable-icon { width: 44px; height: 44px; justify-content: center; }
+.is-mobile .onyx-chat .onyx-chat-turns, .is-mobile .onyx-chat .onyx-chat-turn { min-width: 0; }
+.is-mobile .onyx-chat .onyx-chat-answer { overflow-wrap: anywhere; min-width: 0; }
+.is-mobile .onyx-chat .onyx-chat-answer pre,
+.is-mobile .onyx-chat .onyx-chat-answer pre code,
+.is-mobile .onyx-chat .onyx-chat-answer code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.is-mobile .onyx-chat .onyx-chat-answer pre { overflow-x: hidden; }
+.is-mobile .onyx-chat .onyx-chat-answer table { display: block; max-width: 100%; overflow-x: auto; }
+.is-mobile .onyx-chat .onyx-chat-answer img, .is-mobile .onyx-chat .onyx-chat-answer svg { max-width: 100%; height: auto; }
+.is-mobile .onyx-chat .onyx-chat-user, .is-mobile .onyx-chat .onyx-chat-queued { max-width: 88%; padding: 8px 14px; }
+.is-mobile .onyx-chat .onyx-chat-work-head, .is-mobile .onyx-chat .onyx-chat-tool-head { min-height: 44px; padding: 6px 12px; font-size: var(--font-ui-medium); }
+.is-mobile .onyx-chat .onyx-chat-tool-name { font-size: var(--font-ui-small); }
+.is-mobile .onyx-chat .onyx-chat-status { font-size: var(--font-ui-small); }
+.is-mobile .onyx-chat .onyx-chat-work-body { padding: 0 8px 8px; }
+.is-mobile .onyx-chat .onyx-chat-note { font-size: var(--font-ui-medium); }
+.is-mobile .onyx-chat .onyx-chat-pre { max-height: 40vh; font-size: var(--font-ui-small); overflow-x: hidden; }
+.is-mobile .onyx-chat .onyx-chat-earlier, .is-mobile .onyx-chat .onyx-chat-retry, .is-mobile .onyx-chat .onyx-chat-connect button { min-height: 44px; padding: 0 16px; }
+.is-mobile .onyx-chat .onyx-chat-notice { font-size: var(--font-ui-medium); align-items: center; flex-wrap: wrap; }
+.is-mobile .onyx-chat .onyx-chat-notice-text { flex: 1 1 60%; }
+/* The button sits above the composer, which grows with the draft. Only a phone positions it from the composer; desktop keeps its fixed offset. */
+.is-mobile .onyx-chat .onyx-chat-composer { position: relative; }
+.is-mobile .onyx-chat .onyx-chat-to-latest { width: 44px; height: 44px; justify-content: center; align-items: center; bottom: calc(100% + 8px); }
+.is-mobile .onyx-chat .onyx-chat-composer { align-items: flex-end; gap: 8px; padding: 8px 12px; }
+.is-mobile .onyx-chat .onyx-chat-input { min-height: 44px; max-height: 25vh; font-size: var(--font-ui-medium); padding: 10px 14px; border-radius: 22px; }
+.is-mobile .onyx-chat .onyx-chat-send { width: 44px; height: 44px; flex: 0 0 44px; }
+/* While Alfred works there is no streamed text on a phone, so the work row shows a spinner. */
+.is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border: 2px solid var(--background-modifier-border-hover); border-top-color: var(--interactive-accent); border-radius: 50%; animation: onyx-spin 0.8s linear infinite; }
+@keyframes onyx-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-mobile .onyx-chat .onyx-chat-work.is-working .onyx-chat-work-title::before { animation: none; } }
+.is-phone .onyx-chat-picker .onyx-chat-pick { min-height: 44px; }

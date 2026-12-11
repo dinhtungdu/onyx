@@ -1,5 +1,5 @@
 // Registers the Alfred view, its ribbon icon and its command. `main.ts` calls `registerChat` once.
-import type { App } from "obsidian";
+import { Platform, type App } from "obsidian";
 import type OnyxPlugin from "../main.ts";
 import { AlfredView, VIEW_TYPE } from "./view.ts";
 
@@ -20,5 +20,6 @@ export async function openAlfred(app: App) {
 	}
 	if (!leaf) return;
 	await workspace.revealLeaf(leaf);
-	if (leaf.view instanceof AlfredView) leaf.view.focusComposer();
+	// On a phone, focusing would raise the keyboard over the chat before the user asked to type.
+	if (leaf.view instanceof AlfredView && !Platform.isMobile) leaf.view.focusComposer();
 }

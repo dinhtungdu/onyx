@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { ConversationTranscript, type TranscriptView } from "@earendil-works/pi-durable";
-import { ItemView, Keymap, Menu, Notice, setIcon, type Events, type MenuItem, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Keymap, Menu, Notice, Platform, setIcon, type Events, type MenuItem, type WorkspaceLeaf } from "obsidian";
 import type OnyxPlugin from "../main.ts";
 import { ConfirmDelete, label, ModelPicker } from "./dialogs.ts";
 import { project, type ChatSource, type ChatState, type ChatTurn } from "./project.ts";
@@ -19,6 +19,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export class AlfredView extends ItemView {
 	private scroller!: HTMLElement;
+	private barModel!: HTMLElement;
 	private earlier!: HTMLButtonElement;
 	private empty!: HTMLElement;
 	private queueEl!: HTMLElement;
@@ -72,6 +73,13 @@ export class AlfredView extends ItemView {
 		root.addClass("onyx-chat");
 		this.addAction("ellipsis", "Alfred menu", (evt) => this.openMenu(evt));
 
+		// A phone drawer hides the view header, and the Alfred menu with it, so the view has its own copy of the menu button (CSS shows it only in a drawer).
+		const bar = root.createDiv({ cls: "onyx-chat-bar" });
+		this.barModel = bar.createDiv({ cls: "onyx-chat-bar-model" });
+		const menuButton = bar.createEl("button", { cls: "clickable-icon", attr: { "aria-label": "Alfred menu" } });
+		setIcon(menuButton, "ellipsis");
+		menuButton.addEventListener("click", (evt) => this.openMenu(evt));
+
 		this.scroller = root.createDiv({ cls: "onyx-chat-scroll" });
 		this.earlier = this.scroller.createEl("button", { cls: "onyx-chat-earlier", text: "Load earlier messages" });
 		const list = this.scroller.createDiv({ cls: "onyx-chat-turns" });
@@ -91,9 +99,9 @@ export class AlfredView extends ItemView {
 			setting.openTabById("onyx");
 		});
 
-		this.toLatest = root.createEl("button", { cls: "onyx-chat-to-latest clickable-icon", attr: { "aria-label": "Scroll to latest" } });
-		setIcon(this.toLatest, "arrow-down");
 		const composer = root.createDiv({ cls: "onyx-chat-composer" });
+		this.toLatest = composer.createEl("button", { cls: "onyx-chat-to-latest clickable-icon", attr: { "aria-label": "Scroll to latest" } });
+		setIcon(this.toLatest, "arrow-down");
 		this.input = composer.createEl("textarea", { cls: "onyx-chat-input", attr: { placeholder: "Ask anything", rows: "1" } });
 		this.button = composer.createEl("button", { cls: "onyx-chat-send" });
 
@@ -122,8 +130,10 @@ export class AlfredView extends ItemView {
 			this.growInput();
 			this.paint();
 		});
+		// On a phone Enter adds a newline and the Send button sends. Ctrl or Cmd+Enter still sends, for a hardware keyboard.
 		this.input.addEventListener("keydown", (evt) => {
-			if (evt.key !== "Enter" || evt.shiftKey || evt.isComposing) return;
+			if (evt.key !== "Enter" || evt.isComposing) return;
+			if (Platform.isMobile ? !(evt.ctrlKey || evt.metaKey) : evt.shiftKey) return;
 			evt.preventDefault();
 			void this.submit();
 		});
@@ -131,6 +141,10 @@ export class AlfredView extends ItemView {
 
 		this.register(this.plugin.alfred.onReopen(() => void this.attach()));
 		this.registerEvent((this.app.workspace as unknown as Events).on("onyx:providers-changed", () => void this.refreshModels()));
+		// The on-screen keyboard resizes the view. Stay on the newest message while it does.
+		const resize = new ResizeObserver(() => this.following && this.scrollToBottom());
+		resize.observe(this.scroller);
+		this.register(() => resize.disconnect());
 		this.toLatest.toggle(false);
 		this.paint();
 		await Promise.all([this.attach(), this.refreshModels()]);
@@ -228,12 +242,17 @@ export class AlfredView extends ItemView {
 		this.card.toggle(connected === false);
 		if (connected === false) this.cardText.setText(this.connectText());
 
+		const model = this.currentModel();
+		this.barModel.setText(model ? `${label(model)} · ${this.providerName(model.provider)}` : (state?.model?.modelId ?? "Alfred"));
+
 		const draft = this.input.value.trim();
 		const stop = busy && !draft;
 		setIcon(this.button, stop ? "square" : "arrow-up");
 		this.button.setAttr("aria-label", stop ? "Stop response" : busy ? "Queue message" : "Send message");
 		this.button.toggleClass("is-stop", stop);
 		this.button.disabled = !stop && (!draft || connected === false);
+		// A notice or card that appears below the messages must not sit out of sight.
+		if (this.following) this.scrollToBottom();
 	}
 
 	private scrollToBottom() {
