@@ -4,6 +4,10 @@ An Obsidian plugin that gives your vault one ongoing AI chat, called Onyx. It wo
 
 Onyx can list, search, read, write and edit the notes in your vault. It can also search the web, read links, and clip a web page into a new note. You pick the AI provider and the model. Sign in with a provider account or paste an API key.
 
+Attach photos, text files and PDFs with the paperclip (or paste an image), and ask about the open note: Onyx gets its path and reads it itself. Images need a model with image support.
+
+On desktop, answers appear word by word. On Android they do too for Anthropic, OpenRouter, Google, Groq, xAI, DeepSeek and the GitHub Copilot models that use its chat route. For other providers (OpenAI, ChatGPT, Mistral and the rest of Copilot's models) the answer arrives whole, and Stop only stops waiting for it.
+
 ## Your data
 
 - **Each device keeps its own chat.** The chat history lives in Obsidian's app storage on that device, not in your vault. Vault sync does not copy it. Clearing Obsidian's app data erases it.
