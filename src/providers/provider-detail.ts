@@ -2,11 +2,16 @@
 // select, text, secret and manual-code prompts, the auth URL, a device code, progress lines.
 import type { AuthEvent, Provider } from "@earendil-works/pi-ai";
 import { Setting } from "obsidian";
+import { isMobile } from "../platform.ts";
 import { LoginSession, type Question } from "./login-session.ts";
 import type { ProviderManager } from "./manager.ts";
 
-/** Electron's `shell`, read on each call so a test can replace `openExternal`. */
+/** Electron's `shell` on desktop, read on each call so a test can replace `openExternal`. Android has no Electron. */
 function openExternal(url: string): Promise<void> {
+	if (isMobile()) {
+		window.open(url);
+		return Promise.resolve();
+	}
 	const { shell } = require("electron") as { shell: { openExternal(url: string): Promise<void> } };
 	return shell.openExternal(url);
 }

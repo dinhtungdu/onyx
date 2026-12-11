@@ -4,11 +4,14 @@
 // skip symlinks, which Obsidian's own index does not tell apart.
 import { arr, obj, opt, num, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool, section, type Extension } from "@earendil-works/pi-durable";
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
 import { VaultAccess } from "./access.ts";
 import { applyEdits } from "./edits.ts";
 import { isConfigPath, isHidden } from "./paths.ts";
+
+// Node modules load on first use, so the plugin itself loads on Android, which has no Node. A later change replaces
+// these tools' disk access with app.vault.
+const fs = () => import("node:fs/promises");
+const nodePath = () => import("node:path");
 
 const MAX_RESULTS = 200;
 const MAX_ENTRIES = 10_000;
@@ -27,6 +30,8 @@ const bytes = (value: string) => new TextEncoder().encode(value).length;
 
 /** Walks the files under `start` (a folder or one file), skipping hidden entries and symlinks. Stops at 10,000 entries. */
 async function* walk(vault: VaultAccess, start: string, state: { truncated: boolean }): AsyncGenerator<{ path: string; size: number }> {
+	const { readdir, stat } = await fs();
+	const { join } = await nodePath();
 	const abs = await vault.abs(start);
 	const info = await stat(abs).catch(() => undefined);
 	if (!info) throw new Error(`Not found: ${start || "/"}`);
@@ -49,6 +54,8 @@ async function* walk(vault: VaultAccess, start: string, state: { truncated: bool
 
 async function discover(vault: VaultAccess, input: string | undefined, query?: string): Promise<string> {
 	const needle = query?.toLowerCase();
+	const { readFile } = await fs();
+	const { join } = await nodePath();
 	const results: string[] = [];
 	const state = { truncated: false };
 	let skipped = 0;
@@ -140,6 +147,7 @@ export function vaultExtension(vault: VaultAccess): Extension {
 		replay: "safe",
 		execute: async ({ path, offset, limit }) => {
 			const rel = vault.file(path);
+			const { stat } = await fs();
 			const info = await stat(await vault.abs(rel)).catch(() => undefined);
 			if (!info?.isFile()) throw new Error(`Could not read ${rel}: it is not a file in the vault.`);
 			if (info.size > MAX_READ_FILE) throw new Error(`Could not read ${rel}: it is larger than 10 MiB.`);
