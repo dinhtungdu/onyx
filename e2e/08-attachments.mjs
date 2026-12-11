@@ -67,6 +67,7 @@ export default async function (obs, t) {
 		await waitFor(`root.querySelector(".onyx-chat-connect").style.display === "none"`, "the provider to show as connected");
 		const r = await dom(`({ clip: !!root.querySelector(".onyx-chat-clip"), tray: root.querySelector(".onyx-chat-tray").style.display })`);
 		t.check(r.clip && r.tray === "none", JSON.stringify(r));
+		t.check((await dom(`root.querySelector(".onyx-chat-send").style.display`)) === "none", "no send button with nothing to send");
 	});
 
 	await t.step("the paperclip opens the picker: one picker on desktop; on a phone a menu with photo or camera (images) and any file", async () => {
@@ -101,9 +102,11 @@ export default async function (obs, t) {
 		let r = await tray();
 		t.check(r.thumbs[0].src.startsWith("data:image/jpeg") && r.thumbs[0].w === 1600 && r.thumbs[0].h === 800, `thumb: ${JSON.stringify(r.thumbs)}`);
 		await run(`window.__pick([window.__files.text("# Shopping\\n- milk\\n- eggs", "notes.md", ""), window.__files.pdf("Total 245000 dong", "bill.pdf")]);`);
-		await waitFor(`root.querySelectorAll(".onyx-chat-tray .onyx-chat-chip").length === 2`, "the file chips");
+		await waitFor(`root.querySelectorAll(".onyx-chat-tray .onyx-chat-chip").length === 3`, "the file chips");
 		r = await tray();
-		t.check(r.chips.join("|") === "notes.md|bill.pdf (text only)", `chips: ${r.chips}`);
+		t.check(r.chips.join("|") === "Pasted image 1.jpg|notes.md|bill.pdf (text only)", `chips: ${r.chips}`);
+		// Attachments alone are enough to send, and they show the Send button.
+		t.check((await dom(`root.querySelector(".onyx-chat-send").style.display !== "none" && root.querySelector(".onyx-chat-send").getAttribute("aria-label") === "Send message"`)), "an attachment should show Send");
 		t.check((await problem()) === "", `a notice showed: ${await problem()}`);
 		t.log("chips:", r.chips.join(", "));
 	});
@@ -129,13 +132,13 @@ export default async function (obs, t) {
 		await refuse(`new File(["not a pdf"], "scan.pdf", { type: "application/pdf" })`, "scan.pdf has no readable text. Attach images of scanned pages instead.");
 		// Exactly 8 fit.
 		await run(`window.__pick([${Array.from({ length: 5 }, (_, i) => `window.__files.text("x", "f${i}.txt")`)}]);`);
-		await waitFor(`root.querySelectorAll(".onyx-chat-tray .onyx-chat-chip").length === 7`, "8 attachments");
+		await waitFor(`root.querySelectorAll(".onyx-chat-tray .onyx-chat-chip").length === 8`, "8 attachments");
 		const full = await tray();
-		t.check(full.chips.length === 7 && full.thumbs.length === 1, `tray: ${JSON.stringify(full)}`);
+		t.check(full.chips.length === 8 && full.thumbs.length === 1, `tray: ${JSON.stringify(full)}`);
 		// Remove the five extra files with their ×.
 		for (let i = 0; i < 5; i++) await dom(`(() => { root.querySelector(".onyx-chat-tray .onyx-chat-chip:last-of-type .onyx-chat-chip-remove").click(); return true; })()`);
 		const left = await tray();
-		t.check(left.chips.join("|") === "notes.md|bill.pdf (text only)" && left.thumbs.length === 1, `after removing: ${JSON.stringify(left)}`);
+		t.check(left.chips.join("|") === "Pasted image 1.jpg|notes.md|bill.pdf (text only)" && left.thumbs.length === 1, `after removing: ${JSON.stringify(left)}`);
 	});
 
 	await t.step("a model without image input refuses the send with the message and keeps the draft and the attachments", async () => {
@@ -147,7 +150,7 @@ export default async function (obs, t) {
 		t.check(r.text === "Blind does not support images. Choose a model with image support.", `notice: ${r.text}`);
 		t.check(r.draft === "What is this?" && r.turns === 0, `draft/turns: ${JSON.stringify(r)}`);
 		const kept = await tray();
-		t.check(kept.chips.length === 2 && kept.thumbs.length === 1, `attachments after a refused send: ${JSON.stringify(kept)}`);
+		t.check(kept.chips.length === 3 && kept.thumbs.length === 1, `attachments after a refused send: ${JSON.stringify(kept)}`);
 		await obs.screenshot("attach-01-refused");
 		await run(`const p = app.plugins.getPlugin('onyx-agent'); await p.chat.setModel({ provider: "faux", modelId: "sees" });`);
 		// Choosing a model that reads images clears the refusal; the draft is still there.
@@ -160,10 +163,10 @@ export default async function (obs, t) {
 		t.check(r.chips[0] === "Welcome to Markup", `chips: ${r.chips}`);
 		await dom(`(() => { root.querySelector(".onyx-chat-chip.is-note .onyx-chat-chip-remove").click(); return true; })()`);
 		r = await tray();
-		t.check(!r.chips.includes("Welcome to Markup") && r.chips.length === 2, `after ×: ${r.chips}`);
+		t.check(!r.chips.includes("Welcome to Markup") && r.chips.length === 3, `after ×: ${r.chips}`);
 		await openNote("Small rituals.md");
 		r = await tray();
-		t.check(r.chips[0] === "Small rituals" && r.chips.length === 3, `a new note should bring the chip back: ${r.chips}`);
+		t.check(r.chips[0] === "Small rituals" && r.chips.length === 4, `a new note should bring the chip back: ${r.chips}`);
 		await sleep(300);
 		await obs.screenshot("attach-02-composer");
 	});

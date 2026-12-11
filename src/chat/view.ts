@@ -15,7 +15,8 @@ import { KeyedList, noteTitle, turnRow } from "./turn.ts";
 export const VIEW_TYPE = "onyx-chat";
 /** About 25 redraws a second while text streams. */
 const REDRAW_MS = 40;
-const MAX_INPUT_HEIGHT = 160;
+/** The text field grows up to this tall, then scrolls. */
+const maxInputHeight = () => (Platform.isMobile ? 180 : 160);
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -113,15 +114,17 @@ export class OnyxView extends ItemView {
 			setting.openTabById("onyx-agent");
 		});
 
+		// One rounded box, as in Markup: the chips on top, then the text, then a row with the paperclip and the one main button.
 		const composer = root.createDiv({ cls: "onyx-chat-composer" });
 		this.toLatest = composer.createEl("button", { cls: "onyx-chat-to-latest clickable-icon", attr: { "aria-label": "Scroll to latest" } });
 		setIcon(this.toLatest, "arrow-down");
 		this.tray = composer.createDiv({ cls: "onyx-chat-tray" });
-		this.clip = composer.createEl("button", { cls: "onyx-chat-clip clickable-icon", attr: { "aria-label": "Attach photos or files" } });
-		setIcon(this.clip, "paperclip");
-		this.picker = composer.createEl("input", { cls: "onyx-chat-picker-input", attr: { type: "file", multiple: "", hidden: "" } });
 		this.input = composer.createEl("textarea", { cls: "onyx-chat-input", attr: { placeholder: "Ask anything", rows: "1" } });
-		this.button = composer.createEl("button", { cls: "onyx-chat-send" });
+		this.picker = composer.createEl("input", { cls: "onyx-chat-picker-input", attr: { type: "file", multiple: "", hidden: "" } });
+		const row = composer.createDiv({ cls: "onyx-chat-row" });
+		this.clip = row.createEl("button", { cls: "onyx-chat-clip", attr: { "aria-label": "Attach files" } });
+		setIcon(this.clip, "paperclip");
+		this.button = row.createEl("button", { cls: "onyx-chat-send" });
 
 		this.turns = new KeyedList<ChatTurn>(list, turnRow(this.app, this));
 		this.register(() => this.turns.dispose());
@@ -281,12 +284,14 @@ export class OnyxView extends ItemView {
 		const model = this.currentModel();
 		this.barModel.setText(model ? `${label(model)} · ${this.providerName(model.provider)}` : (state?.model?.modelId ?? "Onyx"));
 
+		// Markup's rule: no button when idle with nothing to send. Send with a draft, Stop while busy without one, Queue while busy with one.
 		const draft = this.input.value.trim() || this.attachments.length > 0;
 		const stop = busy && !draft;
+		this.button.toggle(busy || !!draft);
 		setIcon(this.button, stop ? "square" : "arrow-up");
 		this.button.setAttr("aria-label", stop ? "Stop response" : busy ? "Queue message" : "Send message");
 		this.button.toggleClass("is-stop", stop);
-		this.button.disabled = !stop && (!draft || connected === false || this.importing > 0);
+		this.button.disabled = !stop && (connected === false || this.importing > 0);
 		this.clip.disabled = this.importing > 0;
 		// A notice or card that appears below the messages must not sit out of sight.
 		if (this.following) this.scrollToBottom();
@@ -299,7 +304,7 @@ export class OnyxView extends ItemView {
 
 	private growInput() {
 		this.input.style.height = "auto";
-		this.input.style.height = `${Math.min(this.input.scrollHeight, MAX_INPUT_HEIGHT)}px`;
+		this.input.style.height = `${Math.min(this.input.scrollHeight, maxInputHeight())}px`;
 	}
 
 	// ----- provider state
@@ -406,25 +411,26 @@ export class OnyxView extends ItemView {
 		this.drawTray();
 	}
 
-	/** The chips above the composer: the open note, then each attachment. */
+	/** The strip above the text: the open note first, then each attachment. */
 	private drawTray() {
 		const tray = this.tray;
 		tray.empty();
 		const note = this.shownNote();
 		tray.toggle(!!note || this.attachments.length > 0);
-		const chip = (cls: string, icon: string, name: string, title: string, remove: () => void) => {
+		const chip = (cls: string, name: string, title: string, remove: () => void, lead: (el: HTMLElement) => void) => {
 			const el = tray.createDiv({ cls: `onyx-chat-chip ${cls}`, attr: { title } });
-			setIcon(el.createSpan({ cls: "onyx-chat-chip-icon" }), icon);
+			lead(el);
 			el.createSpan({ cls: "onyx-chat-chip-name", text: name });
-			const x = el.createEl("button", { cls: "onyx-chat-chip-remove clickable-icon", attr: { "aria-label": `Remove ${name}` } });
-			setIcon(x, "x");
+			const x = el.createEl("button", { cls: "onyx-chat-chip-remove", attr: { "aria-label": `Remove ${name}` } });
+			setIcon(x, "x-circle");
 			x.addEventListener("click", remove);
 		};
+		const icon = (name: string) => (el: HTMLElement) => setIcon(el.createSpan({ cls: "onyx-chat-chip-icon" }), name);
 		if (note) {
-			chip("is-note", "file-text", noteTitle(note), note, () => {
+			chip("is-note", noteTitle(note), note, () => {
 				this.droppedNote = note;
 				this.drawTray();
-			});
+			}, icon("file-text"));
 		}
 		for (const a of this.attachments) {
 			const remove = () => {
@@ -433,15 +439,8 @@ export class OnyxView extends ItemView {
 				this.paint();
 			};
 			const image = a.content.find((b) => b.type === "image");
-			if (image?.type !== "image") {
-				chip("", "file", a.name, a.name, remove);
-				continue;
-			}
-			const thumb = tray.createDiv({ cls: "onyx-chat-thumb-wrap", attr: { title: a.name } });
-			thumb.createEl("img", { cls: "onyx-chat-thumb", attr: { src: `data:${image.mimeType};base64,${image.data}`, alt: a.name } });
-			const x = thumb.createEl("button", { cls: "onyx-chat-chip-remove clickable-icon", attr: { "aria-label": `Remove ${a.name}` } });
-			setIcon(x, "x");
-			x.addEventListener("click", remove);
+			if (image?.type !== "image") chip("", a.name, a.name, remove, icon("file"));
+			else chip("is-image", a.name, a.name, remove, (el) => el.createEl("img", { cls: "onyx-chat-thumb", attr: { src: `data:${image.mimeType};base64,${image.data}`, alt: a.name } }));
 		}
 		if (this.following) this.scrollToBottom();
 	}

@@ -76,7 +76,7 @@ export default async function (obs, t) {
 		}
 		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await waitFor(`root && root.querySelector(".onyx-chat-connect")?.style.display !== "none"`, "the Connect card");
-		const r = await dom(`({ card: root.querySelector(".onyx-chat-connect").style.display !== "none", text: root.querySelector(".onyx-chat-connect-text").textContent, side: !!root.closest(${JSON.stringify(mobile ? ".workspace-drawer.mod-right" : ".mod-right-split")}), views: app.workspace.getLeavesOfType("onyx-chat").length, send: root.querySelector(".onyx-chat-send").disabled, focused: document.activeElement === root.querySelector(".onyx-chat-input") })`);
+		const r = await dom(`({ card: root.querySelector(".onyx-chat-connect").style.display !== "none", text: root.querySelector(".onyx-chat-connect-text").textContent, side: !!root.closest(${JSON.stringify(mobile ? ".workspace-drawer.mod-right" : ".mod-right-split")}), views: app.workspace.getLeavesOfType("onyx-chat").length, send: root.querySelector(".onyx-chat-send").style.display === "none", focused: document.activeElement === root.querySelector(".onyx-chat-input") })`);
 		t.check(r.card && r.side && r.views === 1 && r.send, `unexpected ${JSON.stringify(r)}`);
 		// On a phone, opening must not raise the keyboard.
 		t.check(r.focused === !mobile, `composer focus is ${r.focused}`);
@@ -104,6 +104,13 @@ export default async function (obs, t) {
 		await waitFor(`root.querySelector(".onyx-chat-connect").style.display === "none" && root.querySelector(".onyx-chat-empty").style.display !== "none"`, "the empty state");
 		const r = await dom(`({ title: root.querySelector(".onyx-chat-empty-title").textContent, sub: root.querySelector(".onyx-chat-empty-sub").textContent, ph: root.querySelector(".onyx-chat-input").placeholder })`);
 		t.check(r.title === "What's on your mind?" && r.sub === "Your ongoing assistant for this vault." && r.ph === "Ask anything", JSON.stringify(r));
+		// Markup's box: 24 px corners, a 1 px border, no fill, 12 px margins (4 on top) and 10 px padding. The paperclip is the only button.
+		const box = await dom(`(() => { const c = root.querySelector(".onyx-chat-composer"), s = getComputedStyle(c), v = root.querySelector(".onyx-chat").getBoundingClientRect(), r = c.getBoundingClientRect(), clip = root.querySelector(".onyx-chat-clip").getBoundingClientRect();
+		  return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, fill: s.backgroundColor, pad: s.padding, margin: s.margin, left: Math.round(r.left - v.left), right: Math.round(v.right - r.right), bottom: Math.round(v.bottom - r.bottom), placeholder: root.querySelector(".onyx-chat-input").placeholder,
+		    send: root.querySelector(".onyx-chat-send").style.display, label: root.querySelector(".onyx-chat-clip").getAttribute("aria-label"), clip: [Math.round(clip.width), Math.round(clip.height)], sideways: c.scrollWidth > c.clientWidth || document.documentElement.scrollWidth > window.innerWidth }; })()`);
+		t.check(box.radius === "24px" && box.border === "1px" && box.fill === "rgba(0, 0, 0, 0)" && box.pad === "10px" && box.margin === "4px 12px 12px", `composer box: ${JSON.stringify(box)}`);
+		t.check(box.left === 12 && box.right === 12 && box.bottom >= 12 && !box.sideways, `composer position: ${JSON.stringify(box)}`);
+		t.check(box.send === "none" && box.label === "Attach files" && box.clip[0] === (mobile ? 44 : 28) && box.clip[1] === (mobile ? 44 : 28), `composer buttons: ${JSON.stringify(box)}`);
 		await shotEl("03-empty");
 	});
 
@@ -154,7 +161,7 @@ export default async function (obs, t) {
 		if (mobile) {
 			// Long paths and code wrap: nothing in the chat scrolls sideways, and every tap target is at least 44 px.
 			const m = await dom(`(() => { const s = root.querySelector(".onyx-chat-scroll"); const wide = [...root.querySelectorAll(".onyx-chat-answer, .onyx-chat-answer pre, .onyx-chat-answer code")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.tagName);
-			  const small = [".onyx-chat-bar button", ".onyx-chat-work-head", ".onyx-chat-send", ".onyx-chat-input"].map((q) => [q, Math.round(root.querySelector(q).getBoundingClientRect().height), Math.round(root.querySelector(q).getBoundingClientRect().width)]).filter(([, h, w]) => h < 44 || w < 44);
+			  const small = [".onyx-chat-bar button", ".onyx-chat-work-head", ".onyx-chat-clip"].map((q) => [q, Math.round(root.querySelector(q).getBoundingClientRect().height), Math.round(root.querySelector(q).getBoundingClientRect().width)]).filter(([, h, w]) => h < 44 || w < 44);
 			  return { sideways: s.scrollWidth > s.clientWidth, wide, small, code: !!root.querySelector(".onyx-chat-answer pre") }; })()`);
 			t.check(!m.sideways && !m.wide.length && !m.small.length && m.code, `layout: ${JSON.stringify(m)}`);
 		}
@@ -192,9 +199,13 @@ export default async function (obs, t) {
 		t.check(still.draft === "one\ntwo" && still.turns === 1, `shift+enter sent: ${JSON.stringify(still)}`);
 		const grown = await dom(`root.querySelector(".onyx-chat-input").offsetHeight`);
 		t.check(grown > 40, `the input did not grow (${grown}px)`);
+		// Idle with a draft: the Send button, a 32 px black circle (a 44 px touch area on a phone) with a white arrow.
+		const btn = await dom(`(() => { const b = root.querySelector(".onyx-chat-send"), r = b.getBoundingClientRect(), s = getComputedStyle(b), c = getComputedStyle(b, "::before"); return { label: b.getAttribute("aria-label"), shown: b.style.display !== "none", disabled: b.disabled, size: [Math.round(r.width), Math.round(r.height)], circle: [c.width, c.height, c.borderTopLeftRadius], fill: c.backgroundColor, glyph: s.color }; })()`);
+		t.check(btn.label === "Send message" && btn.shown && !btn.disabled && btn.size.join() === (mobile ? "44,44" : "32,32") && btn.circle.join() === "32px,32px,50%", `send button: ${JSON.stringify(btn)}`);
+		await shotEl("03a-typing-send");
 		await type("");
-		const dis = await dom(`root.querySelector(".onyx-chat-send").disabled`);
-		t.check(dis, "send should be disabled with an empty draft");
+		const dis = await dom(`root.querySelector(".onyx-chat-send").style.display === "none"`);
+		t.check(dis, "there should be no button with an empty draft and nothing running");
 	});
 
 	await t.step("queued: a message sent while busy shows as Queued; the button is Send with a draft, Stop without", async () => {
@@ -206,6 +217,7 @@ export default async function (obs, t) {
 		await type("and then say hi");
 		const label = await dom(`root.querySelector(".onyx-chat-send").getAttribute("aria-label")`);
 		t.check(label === "Queue message", `busy with a draft: ${label}`);
+		await shotEl("09a-busy-draft-queue");
 		await send();
 		await waitFor(`root.querySelector(".onyx-chat-queued")`, "the queued bubble");
 		const q = await dom(`({ label: root.querySelector(".onyx-chat-queued-label").textContent, text: root.querySelector(".onyx-chat-queued-text").textContent, button: root.querySelector(".onyx-chat-send").getAttribute("aria-label") })`);
@@ -276,6 +288,8 @@ export default async function (obs, t) {
 		await dom(`(() => { const s = root.querySelector(".onyx-chat-scroll"); s.scrollTop = 0; s.dispatchEvent(new Event("scroll")); return true; })()`);
 		const up = await dom(`({ btn: root.querySelector(".onyx-chat-to-latest").style.display, scrollable: root.querySelector(".onyx-chat-scroll").scrollHeight > root.querySelector(".onyx-chat-scroll").clientHeight })`);
 		t.check(up.scrollable && up.btn !== "none", `latest button hidden after scrolling up: ${JSON.stringify(up)}`);
+		const gap = await dom(`(() => { const b = root.querySelector(".onyx-chat-to-latest").getBoundingClientRect(), c = root.querySelector(".onyx-chat-composer").getBoundingClientRect(); return { above: Math.round(c.top - b.bottom), inside: b.right <= c.right && b.left >= c.left }; })()`);
+		t.check(gap.above >= 8 && gap.inside, `the latest button is not above the box: ${JSON.stringify(gap)}`);
 		await shotEl("14-scrolled-up");
 		await dom(`(() => { root.querySelector(".onyx-chat-to-latest").click(); return true; })()`);
 		await sleep(300);
@@ -327,7 +341,9 @@ export default async function (obs, t) {
 		await obs.eval(`(() => { app.changeTheme("obsidian"); return true; })()`);
 		await sleep(800);
 		await dom(`(() => { const s = root.querySelector(".onyx-chat-scroll"); s.scrollTop = 0; return true; })()`);
+		await type("A draft in the dark");
 		await shotEl("19-dark-finished");
+		await type("");
 		await obs.eval(`(() => { app.changeTheme("moonstone"); return true; })()`);
 		await sleep(500);
 	});
