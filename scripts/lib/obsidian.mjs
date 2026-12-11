@@ -62,9 +62,13 @@ export async function startObsidian(o = {}) {
 	child.stderr.on("data", (d) => log.push(String(d)));
 
 	let stopped = false;
+	let throttleSocket;
 	async function stop() {
 		if (stopped) return;
 		stopped = true;
+		try {
+			throttleSocket?.close();
+		} catch {}
 		await run("agent-browser", ["--session", session, "close"]).catch(() => {});
 		for (const signal of ["SIGTERM", "SIGKILL"]) {
 			try {
@@ -157,9 +161,38 @@ export async function startObsidian(o = {}) {
 		await stop();
 		throw error;
 	}
+	/**
+	 * Sends one Chrome DevTools command to the vault window and returns its result. Chrome drops settings such as CPU
+	 * throttling when the connection that set them closes, so the connection stays open until `stop()`.
+	 */
+	let nextId = 0;
+	async function cdp(method, params = {}) {
+		if (!throttleSocket) {
+			const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+			const page = targets.find((t) => t.type === "page" && !/^Settings\b/.test(t.title ?? ""));
+			throttleSocket = new WebSocket(page.webSocketDebuggerUrl);
+			await new Promise((resolve, reject) => {
+				throttleSocket.onopen = resolve;
+				throttleSocket.onerror = () => reject(new Error("could not open the DevTools socket"));
+			});
+		}
+		const id = ++nextId;
+		return new Promise((resolve, reject) => {
+			const listen = (event) => {
+				const message = JSON.parse(event.data);
+				if (message.id !== id) return;
+				throttleSocket.removeEventListener("message", listen);
+				message.error ? reject(new Error(message.error.message)) : resolve(message.result);
+			};
+			throttleSocket.addEventListener("message", listen);
+			throttleSocket.send(JSON.stringify({ id, method, params }));
+		});
+	}
+	/** Slows the vault window's CPU by `rate` (1 is normal; 4 stands in for a mid-range phone). */
+	const throttle = (rate) => cdp("Emulation.setCPUThrottlingRate", { rate });
 	/** Mobile mode: the Node or Electron packages the plugin asked for so far. Always empty on desktop. */
 	const nodeLoads = async () => (mobile ? await evaluate("window.__nodeLoads") : []);
-	return { port, root, vault, shots, plugin, mobile, eval: evaluate, tab, screenshot, stop, nodeLoads, log: () => log.join("") };
+	return { port, root, vault, shots, plugin, mobile, eval: evaluate, tab, screenshot, cdp, throttle, stop, nodeLoads, log: () => log.join("") };
 }
 
 export { repo };
