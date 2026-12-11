@@ -107,17 +107,18 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.onyx-chat { padding-b
 .onyx-chat .onyx-chat-input:hover, .onyx-chat .onyx-chat-input:focus, .onyx-chat .onyx-chat-input:focus-visible, .onyx-chat .onyx-chat-input:active { border: 0; background: transparent; box-shadow: none; }
 .onyx-chat .onyx-chat-input::placeholder { color: var(--text-muted); }
 .is-mobile .onyx-chat .onyx-chat-input { max-height: 180px; }
-.onyx-chat .onyx-chat-row { display: flex; align-items: center; gap: 6px; }
-/* Plain buttons: Obsidian's button look is switched off. Each has a 36 px touch area. Its negative margin lets the touch area reach into the box padding, so the row is 24 px tall and the 28 px circle just fits. */
+/* The row sits 4 px lower than the box's 4 px gap puts it, so the text and the buttons have room. */
+.onyx-chat .onyx-chat-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+/* Plain buttons: Obsidian's button look is switched off. Each has a 36 px touch area. Its negative margin lets the touch area reach into the box padding, so the row is 24 px tall and the 24 px circle fills it. */
 .onyx-chat .onyx-chat-clip, .onyx-chat .onyx-chat-send, .onyx-chat .onyx-chat-chip-remove { padding: 0; border: 0; background: none; box-shadow: none; display: flex; align-items: center; justify-content: center; }
-.onyx-chat .onyx-chat-clip { flex: none; margin: -6px auto -6px -4px; width: 36px; height: 36px; color: var(--text-normal); }
+.onyx-chat .onyx-chat-clip { flex: none; margin: -6px auto -6px -6px; width: 36px; height: 36px; color: var(--text-normal); }
 .onyx-chat .onyx-chat-clip:disabled { opacity: 0.4; }
-.onyx-chat .onyx-chat-clip svg { width: 20px; height: 20px; }
-/* The main button: a solid 28 px circle in the text color with the glyph in the background color. Enabled, it is never faded. */
-.onyx-chat .onyx-chat-send { position: relative; flex: none; width: 36px; height: 36px; margin: -6px -4px -6px 0; color: var(--background-primary); }
-.onyx-chat .onyx-chat-send::before { content: ""; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--text-normal); box-shadow: none; }
-.onyx-chat .onyx-chat-send svg { position: relative; width: 14px; height: 14px; stroke-width: 3px; }
-.onyx-chat .onyx-chat-send.is-stop svg { width: 12px; height: 12px; fill: currentColor; stroke-width: 2px; }
+.onyx-chat .onyx-chat-clip svg { width: 16px; height: 16px; }
+/* The main button: a solid 24 px circle in the text color with the glyph in the background color. Enabled, it is never faded. */
+.onyx-chat .onyx-chat-send { position: relative; flex: none; width: 36px; height: 36px; margin: -6px -8px -6px 0; color: var(--background-primary); }
+.onyx-chat .onyx-chat-send::before { content: ""; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--text-normal); box-shadow: none; }
+.onyx-chat .onyx-chat-send svg { position: relative; width: 12px; height: 12px; stroke-width: 3px; }
+.onyx-chat .onyx-chat-send.is-stop svg { width: 10px; height: 10px; fill: currentColor; stroke-width: 2px; }
 .onyx-chat .onyx-chat-send:disabled { opacity: 0.35; cursor: default; }
 /* The attachment strip: one row that scrolls sideways. Its right 20 px (a 14 px spacer and the 6 px gap) fades out, so a chip that runs past the edge fades instead of being cut off. Chips are 28 px tall with an 8 px radius and at most 70% of the strip (240 px). */
 .onyx-chat .onyx-chat-tray { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }

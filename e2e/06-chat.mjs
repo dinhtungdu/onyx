@@ -107,14 +107,14 @@ export default async function (obs, t) {
 		// Markup's box, tight: 18 px corners, a 1 px border, no fill, 8 px side and bottom margins (4 on top), 6 px by 8 px padding. The paperclip is the only button.
 		const box = await dom(`(() => { const c = root.querySelector(".onyx-chat-composer"), s = getComputedStyle(c), v = root.querySelector(".onyx-chat").getBoundingClientRect(), r = c.getBoundingClientRect(), clip = root.querySelector(".onyx-chat-clip").getBoundingClientRect(), row = document.querySelector(".workspace-drawer.mod-right .workspace-drawer-tab-options"), bar = document.querySelector(".status-bar");
 		  return { height: Math.round(r.height), toRow: row ? Math.round(row.getBoundingClientRect().top - r.bottom) : null, toStatusBar: bar ? Math.round(bar.getBoundingClientRect().top - r.bottom) : null, radius: s.borderTopLeftRadius, border: s.borderTopWidth, fill: s.backgroundColor, pad: s.padding, margin: s.margin, left: Math.round(r.left - v.left), right: Math.round(v.right - r.right), bottom: Math.round(v.bottom - r.bottom), placeholder: root.querySelector(".onyx-chat-input").placeholder,
-		    send: root.querySelector(".onyx-chat-send").style.display, label: root.querySelector(".onyx-chat-clip").getAttribute("aria-label"), clip: [Math.round(clip.width), Math.round(clip.height)], sideways: c.scrollWidth > c.clientWidth || document.documentElement.scrollWidth > window.innerWidth }; })()`);
+		    send: root.querySelector(".onyx-chat-send").style.display, label: root.querySelector(".onyx-chat-clip").getAttribute("aria-label"), clip: [Math.round(clip.width), Math.round(clip.height)], clipIcon: Math.round(root.querySelector(".onyx-chat-clip svg").getBoundingClientRect().width), sideways: c.scrollWidth > c.clientWidth || document.documentElement.scrollWidth > window.innerWidth }; })()`);
 		t.check(box.radius === "18px" && box.border === "1px" && box.fill === "rgba(0, 0, 0, 0)" && box.pad === "6px 8px" && box.margin === "4px 8px 8px", `composer box: ${JSON.stringify(box)}`);
 		t.check(box.left === 8 && box.right === 8 && !box.sideways, `composer position: ${JSON.stringify(box)}`);
-		t.check(box.height <= 96, `the empty box is ${box.height} px tall`);
+		t.check(box.height <= 100, `the empty box is ${box.height} px tall`);
 		// Inside a phone drawer the box sits at most 10 px above the drawer's bottom row. On desktop it only clears the floating status bar.
 		if (mobile) t.check(box.toRow !== null && box.toRow >= 0 && box.toRow <= 10, `the box is ${box.toRow} px above the drawer row`);
 		else t.check(box.toStatusBar !== null && box.toStatusBar >= 0 && box.toStatusBar <= 10, `the box is ${box.toStatusBar} px above the status bar`);
-		t.check(box.send === "none" && box.label === "Attach files" && box.clip[0] === 36 && box.clip[1] === 36, `composer buttons: ${JSON.stringify(box)}`);
+		t.check(box.send === "none" && box.label === "Attach files" && box.clip[0] === 36 && box.clip[1] === 36 && box.clipIcon === 16, `composer buttons: ${JSON.stringify(box)}`);
 		// The chat text is one step below the note text and follows the user's own size.
 		const type = await dom(`(() => { const note = parseFloat(getComputedStyle(document.body).getPropertyValue("--font-text-size")), px = (q) => parseFloat(getComputedStyle(root.querySelector(q)).fontSize); return { note, input: px(".onyx-chat-input"), title: px(".onyx-chat-empty-title"), sub: px(".onyx-chat-empty-sub") }; })()`);
 		t.check(Math.abs(type.input - type.note * 0.9375) < 0.1 && type.input < type.note && type.sub < type.input, `chat fonts: ${JSON.stringify(type)}`);
@@ -138,8 +138,8 @@ export default async function (obs, t) {
 			await shotEl("04a-working-waiting");
 		}
 		await waitFor(`root.querySelector(".onyx-chat-work.is-open") && root.querySelector(".onyx-chat-tool-name")`, "the open work disclosure");
-		const early = await dom(`({ title: root.querySelector(".onyx-chat-work-title").textContent, draft: root.querySelector(".onyx-chat-input").value, stop: root.querySelector(".onyx-chat-send").getAttribute("aria-label") })`);
-		t.check(early.title === "Working…" && early.draft === "" && early.stop === "Stop response", JSON.stringify(early));
+		const early = await dom(`({ title: root.querySelector(".onyx-chat-work-title").textContent, draft: root.querySelector(".onyx-chat-input").value, stop: root.querySelector(".onyx-chat-send").getAttribute("aria-label"), square: Math.round(root.querySelector(".onyx-chat-send svg").getBoundingClientRect().width), circle: getComputedStyle(root.querySelector(".onyx-chat-send"), "::before").width })`);
+		t.check(early.title === "Working…" && early.draft === "" && early.stop === "Stop response" && early.square === 10 && early.circle === "24px", JSON.stringify(early));
 		await shotEl("04-streaming-work-open");
 		// While busy, the model item is disabled.
 		await openMenu();
@@ -209,9 +209,9 @@ export default async function (obs, t) {
 		t.check(still.draft === "one\ntwo" && still.turns === 1, `shift+enter sent: ${JSON.stringify(still)}`);
 		const grown = await dom(`root.querySelector(".onyx-chat-input").offsetHeight`);
 		t.check(grown > 40, `the input did not grow (${grown}px)`);
-		// Idle with a draft: the Send button, a 28 px black circle in a 36 px touch area with a white arrow.
-		const btn = await dom(`(() => { const b = root.querySelector(".onyx-chat-send"), r = b.getBoundingClientRect(), s = getComputedStyle(b), c = getComputedStyle(b, "::before"); return { label: b.getAttribute("aria-label"), shown: b.style.display !== "none", disabled: b.disabled, size: [Math.round(r.width), Math.round(r.height)], circle: [c.width, c.height, c.borderTopLeftRadius], fill: c.backgroundColor, glyph: s.color }; })()`);
-		t.check(btn.label === "Send message" && btn.shown && !btn.disabled && btn.size.join() === "36,36" && btn.circle.join() === "28px,28px,50%", `send button: ${JSON.stringify(btn)}`);
+		// Idle with a draft: the Send button, a 24 px black circle in a 36 px touch area with a white arrow.
+		const btn = await dom(`(() => { const b = root.querySelector(".onyx-chat-send"), r = b.getBoundingClientRect(), s = getComputedStyle(b), c = getComputedStyle(b, "::before"); return { label: b.getAttribute("aria-label"), shown: b.style.display !== "none", disabled: b.disabled, size: [Math.round(r.width), Math.round(r.height)], arrow: Math.round(b.querySelector("svg").getBoundingClientRect().width), circle: [c.width, c.height, c.borderTopLeftRadius], fill: c.backgroundColor, glyph: s.color }; })()`);
+		t.check(btn.label === "Send message" && btn.shown && !btn.disabled && btn.size.join() === "36,36" && btn.arrow === 12 && btn.circle.join() === "24px,24px,50%", `send button: ${JSON.stringify(btn)}`);
 		await shotEl("03a-typing-send");
 		await type("");
 		const dis = await dom(`root.querySelector(".onyx-chat-send").style.display === "none"`);
