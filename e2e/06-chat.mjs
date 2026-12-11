@@ -104,16 +104,16 @@ export default async function (obs, t) {
 		await waitFor(`root.querySelector(".onyx-chat-connect").style.display === "none" && root.querySelector(".onyx-chat-empty").style.display !== "none"`, "the empty state");
 		const r = await dom(`({ title: root.querySelector(".onyx-chat-empty-title").textContent, sub: root.querySelector(".onyx-chat-empty-sub").textContent, ph: root.querySelector(".onyx-chat-input").placeholder })`);
 		t.check(r.title === "What's on your mind?" && r.sub === "Your ongoing assistant for this vault." && r.ph === "Ask anything", JSON.stringify(r));
-		// Markup's box, tight: 18 px corners, a 1 px border, no fill, 8 px side and bottom margins (4 on top), 6 px by 8 px padding. The paperclip is the only button.
+		// Markup's box: 18 px corners, a 1 px border, no fill, 10 px side and bottom margins (6 on top), 8 px by 10 px padding. The paperclip is the only button.
 		const box = await dom(`(() => { const c = root.querySelector(".onyx-chat-composer"), s = getComputedStyle(c), v = root.querySelector(".onyx-chat").getBoundingClientRect(), r = c.getBoundingClientRect(), clip = root.querySelector(".onyx-chat-clip").getBoundingClientRect(), row = document.querySelector(".workspace-drawer.mod-right .workspace-drawer-tab-options"), bar = document.querySelector(".status-bar");
 		  return { height: Math.round(r.height), toRow: row ? Math.round(row.getBoundingClientRect().top - r.bottom) : null, toStatusBar: bar ? Math.round(bar.getBoundingClientRect().top - r.bottom) : null, radius: s.borderTopLeftRadius, border: s.borderTopWidth, fill: s.backgroundColor, pad: s.padding, margin: s.margin, left: Math.round(r.left - v.left), right: Math.round(v.right - r.right), bottom: Math.round(v.bottom - r.bottom), placeholder: root.querySelector(".onyx-chat-input").placeholder,
 		    send: root.querySelector(".onyx-chat-send").style.display, label: root.querySelector(".onyx-chat-clip").getAttribute("aria-label"), clip: [Math.round(clip.width), Math.round(clip.height)], clipIcon: Math.round(root.querySelector(".onyx-chat-clip svg").getBoundingClientRect().width), sideways: c.scrollWidth > c.clientWidth || document.documentElement.scrollWidth > window.innerWidth }; })()`);
-		t.check(box.radius === "18px" && box.border === "1px" && box.fill === "rgba(0, 0, 0, 0)" && box.pad === "6px 8px" && box.margin === "4px 8px 8px", `composer box: ${JSON.stringify(box)}`);
-		t.check(box.left === 8 && box.right === 8 && !box.sideways, `composer position: ${JSON.stringify(box)}`);
-		t.check(box.height <= 100, `the empty box is ${box.height} px tall`);
-		// Inside a phone drawer the box sits at most 10 px above the drawer's bottom row. On desktop it only clears the floating status bar.
-		if (mobile) t.check(box.toRow !== null && box.toRow >= 0 && box.toRow <= 10, `the box is ${box.toRow} px above the drawer row`);
-		else t.check(box.toStatusBar !== null && box.toStatusBar >= 0 && box.toStatusBar <= 10, `the box is ${box.toStatusBar} px above the status bar`);
+		t.check(box.radius === "18px" && box.border === "1px" && box.fill === "rgba(0, 0, 0, 0)" && box.pad === "8px 10px" && box.margin === "6px 10px 10px", `composer box: ${JSON.stringify(box)}`);
+		t.check(box.left === 10 && box.right === 10 && !box.sideways, `composer position: ${JSON.stringify(box)}`);
+		t.check(box.height <= 110, `the empty box is ${box.height} px tall`);
+		// Inside a phone drawer the box sits at most 12 px above the drawer's bottom row. On desktop it only clears the floating status bar.
+		if (mobile) t.check(box.toRow !== null && box.toRow >= 0 && box.toRow <= 12, `the box is ${box.toRow} px above the drawer row`);
+		else t.check(box.toStatusBar !== null && box.toStatusBar >= 0 && box.toStatusBar <= 12, `the box is ${box.toStatusBar} px above the status bar`);
 		t.check(box.send === "none" && box.label === "Attach files" && box.clip[0] === 36 && box.clip[1] === 36 && box.clipIcon === 16, `composer buttons: ${JSON.stringify(box)}`);
 		// The chat text is one step below the note text and follows the user's own size.
 		const type = await dom(`(() => { const note = parseFloat(getComputedStyle(document.body).getPropertyValue("--font-text-size")), px = (q) => parseFloat(getComputedStyle(root.querySelector(q)).fontSize); return { note, input: px(".onyx-chat-input"), title: px(".onyx-chat-empty-title"), sub: px(".onyx-chat-empty-sub") }; })()`);
@@ -317,9 +317,9 @@ export default async function (obs, t) {
 		await keyboard(true);
 		await sleep(300);
 		const open = await read();
-		// The composer's bottom edge is within 8 px of the keyboard's top, the transcript is shorter, and it is still scrolled to the newest message.
+		// The composer's bottom edge is 8 to 12 px above the keyboard's top, the transcript is shorter, and it is still scrolled to the newest message.
 		const toKeyboard = open.inner - KB - open.bottom;
-		t.check(toKeyboard >= 0 && toKeyboard <= 8, `box is ${toKeyboard} px above the keyboard: ${JSON.stringify({ closed, open })}`);
+		t.check(toKeyboard >= 8 && toKeyboard <= 12, `box is ${toKeyboard} px above the keyboard: ${JSON.stringify({ closed, open })}`);
 		t.check(open.scrollH < closed.scrollH && open.gap < 4 && open.answerShown, `transcript with the keyboard open: ${JSON.stringify({ closed, open })}`);
 		await obs.screenshot("chat-13a-keyboard-open");
 		await keyboard(false);
