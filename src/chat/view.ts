@@ -41,6 +41,7 @@ export class OnyxView extends ItemView {
 	private turns!: KeyedList<ChatTurn>;
 
 	private generation = 0;
+	private closed = false;
 	private watch?: { stop(): unknown };
 	private transcript?: ConversationTranscript;
 	private latest?: TranscriptView;
@@ -174,7 +175,6 @@ export class OnyxView extends ItemView {
 
 		for (const name of ["file-open", "active-leaf-change", "layout-change"] as const) this.registerEvent((this.app.workspace as unknown as Events).on(name, () => this.refreshNote()));
 		this.refreshNote();
-		this.register(this.plugin.chat.onReopen(() => void this.attach()));
 		this.registerEvent((this.app.workspace as unknown as Events).on("onyx:providers-changed", () => void this.refreshModels()));
 		// The on-screen keyboard resizes the view. Stay on the newest message while it does.
 		const resize = new ResizeObserver(() => this.following && this.scrollToBottom());
@@ -188,10 +188,23 @@ export class OnyxView extends ItemView {
 		}
 		this.toLatest.toggle(false);
 		this.paint();
-		await Promise.all([this.attach(), this.refreshModels()]);
+		// The chat's database may still be opening. Do not hold up Obsidian, or the layout, for it.
+		void this.refreshModels();
+		void this.plugin.ready.then(
+			(chat) => {
+				if (this.closed) return;
+				this.register(chat.onReopen(() => void this.attach()));
+				return this.attach();
+			},
+			(error) => {
+				this.sendError = `The chat could not be opened: ${errorText(error)}`;
+				this.paint();
+			},
+		);
 	}
 
 	async onClose() {
+		this.closed = true;
 		this.generation++;
 		window.clearTimeout(this.timer);
 		await this.watch?.stop();
@@ -203,7 +216,7 @@ export class OnyxView extends ItemView {
 	private async attach() {
 		const mine = ++this.generation;
 		await this.watch?.stop();
-		const conversation = this.plugin.chat.conversation;
+		const conversation = (await this.plugin.ready).conversation;
 		const transcript = new ConversationTranscript((query, limit, c) => conversation.entries(query, limit, undefined, c));
 		const watch = await conversation.watch(ctx);
 		if (mine !== this.generation) return void watch.stop();
@@ -359,7 +372,7 @@ export class OnyxView extends ItemView {
 		this.sendError = undefined;
 		this.following = true;
 		try {
-			await this.plugin.chat.send(userContent(text, note, sent));
+			await (await this.plugin.ready).send(userContent(text, note, sent));
 			// A rejected send keeps the draft and the attachments; an accepted one clears them unless the user already changed them.
 			if (this.input.value.trim() === text) this.input.value = "";
 			this.attachments = this.attachments.filter((a) => !sent.includes(a));
@@ -464,7 +477,7 @@ export class OnyxView extends ItemView {
 
 	private async stop() {
 		try {
-			await this.plugin.chat.stop();
+			await (await this.plugin.ready).stop();
 		} catch (error) {
 			this.sendError = `Could not stop the response: ${errorText(error)}`;
 			this.paint();
@@ -474,7 +487,7 @@ export class OnyxView extends ItemView {
 	private async retry() {
 		this.following = true;
 		try {
-			await this.plugin.chat.retry();
+			await (await this.plugin.ready).retry();
 		} catch (error) {
 			this.sendError = `Could not retry: ${errorText(error)}`;
 			this.paint();
@@ -484,7 +497,7 @@ export class OnyxView extends ItemView {
 	private async chooseModel(model: Model<Api>) {
 		const effort = this.state?.effort as ModelThinkingLevel | undefined;
 		try {
-			await this.plugin.chat.setModel({ provider: model.provider, modelId: model.id }, effort ? clampThinkingLevel(model, effort) : undefined);
+			await (await this.plugin.ready).setModel({ provider: model.provider, modelId: model.id }, effort ? clampThinkingLevel(model, effort) : undefined);
 		} catch (error) {
 			new Notice(`Could not switch models: ${errorText(error)}`);
 		}
@@ -494,7 +507,7 @@ export class OnyxView extends ItemView {
 		const ref = this.state?.model;
 		if (!ref) return;
 		try {
-			await this.plugin.chat.setModel(ref, level);
+			await (await this.plugin.ready).setModel(ref, level);
 		} catch (error) {
 			new Notice(`Could not change the effort: ${errorText(error)}`);
 		}
@@ -549,7 +562,7 @@ export class OnyxView extends ItemView {
 				.setWarning(true)
 				.onClick(() =>
 					new ConfirmDelete(this.app, () => {
-						this.plugin.chat.deleteHistory().catch((error) => new Notice(`Could not delete the chat: ${errorText(error)}`));
+						this.plugin.ready.then((chat) => chat.deleteHistory()).catch((error) => new Notice(`Could not delete the chat: ${errorText(error)}`));
 					}).open(),
 				),
 		);
