@@ -49,6 +49,7 @@ export class OnyxView extends ItemView {
 	private following = true;
 	private sending = false;
 	private sendError?: string;
+	private modelKey?: string;
 	/** Files picked or pasted for the next message. */
 	private attachments: Attachment[] = [];
 	/** Files still being read. */
@@ -247,6 +248,10 @@ export class OnyxView extends ItemView {
 		if (!this.latest) return;
 		this.lastDraw = performance.now();
 		const state = (this.state = project(this.latest as unknown as ChatSource));
+		// A refusal such as "does not support images" is about the model, so choosing another one clears it.
+		const modelKey = JSON.stringify(state.model);
+		if (this.modelKey !== undefined && modelKey !== this.modelKey) this.sendError = undefined;
+		this.modelKey = modelKey;
 		this.turns.sync(state.turns, (t) => t.id);
 		const items = this.latest.items;
 		this.earlier.toggle(items.some((i) => i.kind === "earlier" || i.kind === "gap"));
