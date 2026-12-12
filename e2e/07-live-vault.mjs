@@ -48,6 +48,37 @@ export default async function (obs, t) {
 			await new Promise((r) => setTimeout(r, 1000));
 			await obs.screenshot("07-live-vault");
 		});
+		await t.step("a Copilot model renames a note and finds notes by tag", async () => {
+			await obs.eval(`(() => { app.vault.setConfig("alwaysUpdateLinks", true); return true; })()`);
+			const ask = (text) => obs.eval(`(async () => {
+			  const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test;
+			  const avail = await p.models.getAvailable("github-copilot");
+			  const cheap = avail.find((m) => /haiku/i.test(m.id)) ?? avail.find((m) => /mini|flash|nano/i.test(m.id)) ?? avail[0];
+			  await p.chat.setModel({ provider: "github-copilot", modelId: cheap.id });
+			  const before = (await p.chat.conversation.context(ctx)).messages.length;
+			  const s = await (await p.chat.send(${JSON.stringify(text)})).wait(ctx);
+			  const messages = (await p.chat.conversation.context(ctx)).messages.slice(before);
+			  const calls = messages.filter((m) => m.role === "assistant").flatMap((m) => m.content.filter((c) => c.type === "toolCall").map((c) => c.name + " " + JSON.stringify(c.arguments).slice(0, 160)));
+			  const errors = messages.filter((m) => m.role === "toolResult" && m.isError).map((m) => m.content.map((c) => c.text ?? "").join(""));
+			  const last = messages.filter((m) => m.role === "assistant").at(-1);
+			  return { status: s.status, calls, errors, answer: last.content.filter((c) => c.type === "text").map((c) => c.text).join("") };
+			})()`);
+			const where = ["Rituals/Evening wind-down.md", "Evening wind-down.md"].find((p) => existsSync(join(obs.vault, p)));
+			t.check(where, "the first step's note is missing");
+			const renamed = await ask(`Rename the note ${where} to Night routine, in the same folder.`);
+			for (const call of renamed.calls) t.log("tool call:", call);
+			t.log("answer:", JSON.stringify(renamed.answer));
+			t.check(renamed.status === "done" && renamed.calls.some((c) => c.startsWith("move_note")), `no move_note call: ${renamed.calls}`);
+			const folder = where.includes("/") ? where.slice(0, where.lastIndexOf("/") + 1) : "";
+			t.check(existsSync(join(obs.vault, `${folder}Night routine.md`)) && !existsSync(join(obs.vault, where)), "the note was not renamed");
+			const rituals = readFileSync(join(obs.vault, "Small rituals.md"), "utf8");
+			t.check(/\[\[(Rituals\/)?Night routine(\|[^\]]*)?\]\]/.test(rituals) && !rituals.includes("Evening wind-down"), `Small rituals.md was not updated:\n${rituals.slice(-200)}`);
+			const tagged = await ask("Which notes are tagged #ideas? List their names.");
+			for (const call of tagged.calls) t.log("tool call:", call);
+			t.log("answer:", JSON.stringify(tagged.answer));
+			t.check(tagged.status === "done" && tagged.calls.some((c) => c.startsWith("find_by_tag") || c.startsWith("note_info")), `no tag tool call: ${tagged.calls}`);
+			t.check(/someday/i.test(tagged.answer) && /paying attention/i.test(tagged.answer), "the answer misses the tagged notes");
+		});
 	} finally {
 		await obs.eval(`(() => { app.saveLocalStorage("onyx-credentials", null); return true; })()`);
 	}
