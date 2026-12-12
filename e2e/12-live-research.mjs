@@ -49,7 +49,7 @@ export default async function (obs, t) {
 			const body = readFileSync(join(obs.vault, files[0]), "utf8");
 			const [text, sources = ""] = body.split("\n## Sources\n");
 			const list = sources.trim().split("\n").filter((l) => /^\d+\. \[.*\]\(https?:\/\/.+\)$/.test(l));
-			const cited = new Set([...text.matchAll(/\[(\d{1,3})\](?!\()/g)].map((m) => Number(m[1])));
+			const cited = new Set([...text.matchAll(/\\\[(\d{1,3})\\\]/g)].map((m) => Number(m[1])));
 			t.log("note:", files[0], `${body.length} characters; ${list.length} sources; ${cited.size} cited`);
 			t.check(text.startsWith("> Deep research · ") && /## Summary\n/.test(text), `note start: ${JSON.stringify(body.slice(0, 300))}`);
 			t.check(list.length >= 3 && cited.size >= 2 && [...cited].every((n) => n >= 1 && n <= list.length), `${list.length} sources, citations ${[...cited]}`);

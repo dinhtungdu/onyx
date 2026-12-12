@@ -142,10 +142,9 @@ export function renderNote(options: { topic: string; report: string; sources: So
 		const n = Number(digits);
 		if (n < 1 || n > sources.length) return "";
 		cited.add(n);
-		return match;
+		// Escaped, because Obsidian's live preview treats a bare [n] as a link: the first one on a line looks like a link and the others do not.
+		return `\\[${n}\\]`;
 	});
-	// Obsidian reads `[1][2]` as a reference link and shows only "1", so adjacent citations get a space between them.
-	body = body.replace(/(\[\d{1,3}\])(?=\[\d{1,3}\](?!\())/g, "$1 ");
 	const about = [`Deep research · ${date} · ${sources.length} source${sources.length === 1 ? "" : "s"} · ${model}`,
 		`Limits: ${caps.breadth} queries per round, ${caps.depth} round${caps.depth === 1 ? "" : "s"}, ${caps.sources} pages, ${caps.minutes} minutes${options.stoppedEarly ? ` · ${options.stoppedEarly}` : ""}`,
 		`Asked: ${topic.replace(/\s+/g, " ").trim()}`];

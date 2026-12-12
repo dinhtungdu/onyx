@@ -195,7 +195,7 @@ export default async function (obs, t) {
 
 			// The note.
 			const body = note("Research/bee flight report.md");
-			t.check(body.startsWith("> Deep research · ") && body.includes("> Limits: 3 queries per round, 2 rounds, 24 pages, 5 minutes  \n> Asked: bee flight\n\n## Summary\nBees beat their wings very fast [1] [2]. A claim from a source that does not exist .\n"), `note start: ${JSON.stringify(body.slice(0, 420))}`);
+			t.check(body.startsWith("> Deep research · ") && body.includes("> Limits: 3 queries per round, 2 rounds, 24 pages, 5 minutes  \n> Asked: bee flight\n\n## Summary\nBees beat their wings very fast \\[1\\]\\[2\\]. A claim from a source that does not exist .\n"), `note start: ${JSON.stringify(body.slice(0, 420))}`);
 			t.check(!body.includes("A title the note drops") && !body.includes("invented.example") && !body.includes("[99]") && body.includes("[1](https://x.test)"), "the note kept the model's title or Sources list, or dropped a real link");
 			const list = body.split("## Sources\n\n")[1].trim().split("\n");
 			t.check(list.length === 18 && list[0].startsWith("1. [Page q1 0](http://127.0.0.1:") && list.every((l, i) => l.startsWith(`${i + 1}. [Page q`)), `sources: ${list.length}, first ${list[0]}`);
@@ -207,8 +207,23 @@ export default async function (obs, t) {
 			await dom(`(() => { root.querySelector(".onyx-chat-answer a.internal-link").click(); return true; })()`);
 			await sleep(800);
 			t.check((await obs.eval(`app.workspace.getActiveFile()?.path`)) === "Research/bee flight report.md", "the reply's link did not open the note");
-			t.log("rendered Summary:", await obs.eval(`(() => { const p = [...app.workspace.getLeavesOfType("markdown")[0].view.containerEl.querySelectorAll(".markdown-preview-view p, .cm-line")].map((e) => e.innerHTML).filter((h) => h.includes("beat their wings"))[0]; return p ?? null; })()`));
-			await shot("05-note-open");
+			// Every citation looks the same, as plain [n], in reading view and in live preview. (Obsidian's live preview shows a bare [n] as a link, the first one on a line only.)
+			const view = (mode) => obs.eval(`(async () => {
+			  const leaf = app.workspace.getLeavesOfType("markdown")[0];
+			  await leaf.setViewState({ type: "markdown", state: { file: "Research/bee flight report.md", mode: ${JSON.stringify(mode === "reading" ? "preview" : "source")}, source: false } });
+			  await new Promise((r) => setTimeout(r, 1000));
+			  const el = leaf.view.containerEl;
+			  const line = [...el.querySelectorAll(${JSON.stringify(mode === "reading" ? ".markdown-preview-sizer p" : ".cm-line")})].find((e) => e.textContent.includes("beat their wings"));
+			  const own = [...line.childNodes].filter((n) => !(n.nodeName === "IMG" || n.classList?.contains("cm-widgetBuffer")));
+			  return { text: own.map((n) => n.textContent).join(""), links: line.querySelectorAll("a, .cm-link, .cm-hmd-barelink").length, spans: own.filter((n) => n.nodeType === 1).length };
+			})()`);
+			for (const mode of ["reading", "live preview"]) {
+				const v = await view(mode);
+				t.check(v.text === "Bees beat their wings very fast [1][2]. A claim from a source that does not exist ." && v.links === 0, `the Summary in ${mode}: ${JSON.stringify(v)}`);
+				t.log(`Summary in ${mode}: ${JSON.stringify(v.text)}, ${v.links} links`);
+				await sleep(300);
+				await obs.screenshot(`research-05-note-${mode === "reading" ? "reading" : "live-preview"}`);
+			}
 			await obs.eval(`(() => { app.workspace.detachLeavesOfType("markdown"); return true; })()`);
 			await ensureDrawer();
 			await shot("06-reply-link");

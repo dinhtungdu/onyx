@@ -54,13 +54,13 @@ describe("renderNote", () => {
 
 	it("drops citations of numbers that are not sources, keeps real ones and markdown links", () => {
 		const { content, cited } = renderNote({ ...base, report: "## Summary\nBees beat wings [1][5] and glide [2], see [1](https://x.test) and [0], [3]." });
-		expect(content).toContain("Bees beat wings [1] and glide [2], see [1](https://x.test) and , .");
+		expect(content).toContain("Bees beat wings \\[1\\] and glide \\[2\\], see [1](https://x.test) and , .");
 		expect(cited).toBe(2);
 	});
 
-	it("puts a space between adjacent citations, so Obsidian does not read them as a reference link", () => {
-		const { content } = renderNote({ ...base, report: "A [1][2][2] and [2][1](https://x.test) and [1][9][2]." });
-		expect(content).toContain("A [1] [2] [2] and [2][1](https://x.test) and [1] [2].");
+	it("escapes every citation, so Obsidian shows each as plain [n] and not as a link", () => {
+		const { content } = renderNote({ ...base, report: "A [1][2][2] and [2][1](https://x.test) and [1][9][2] and \\[1\\]." });
+		expect(content).toContain("A \\[1\\]\\[2\\]\\[2\\] and \\[2\\][1](https://x.test) and \\[1\\]\\[2\\] and \\[1\\].");
 	});
 
 	it("replaces a Sources section and a title the model added with its own list", () => {
@@ -77,7 +77,7 @@ describe("renderNote", () => {
 		expect(content.startsWith(
 			"> Deep research · 12 Dec 2026 · 2 sources · Sonnet  \n" +
 			"> Limits: 3 queries per round, 2 rounds, 24 pages, 5 minutes · stopped at the page limit  \n" +
-			"> Asked: How do bees fly?\n\n## Summary\nok [1]\n\n## Sources",
+			"> Asked: How do bees fly?\n\n## Summary\nok \\[1\\]\n\n## Sources",
 		)).toBe(true);
 	});
 
