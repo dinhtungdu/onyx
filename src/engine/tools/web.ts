@@ -58,7 +58,7 @@ export function articleFromHtml(html: string, base: string): { title: string; ma
 	return { title, markdown: htmlToMarkdown(root).replace(/\n{3,}/g, "\n\n").trim() };
 }
 
-async function readPage(url: string, outer: AbortSignal | undefined): Promise<Page> {
+export async function readPage(url: string, outer: AbortSignal | undefined): Promise<Page> {
 	const parsed = new URL(url);
 	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Only http and https links can be fetched");
 	const request = requestSignal(outer);

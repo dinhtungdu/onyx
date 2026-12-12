@@ -56,6 +56,10 @@ npm run build      # writes main.js, manifest.json and styles.css to build/
 
 To release, set the version in `manifest.json` and `versions.json`, commit, then push a tag with exactly that version (no `v`). The release workflow builds the plugin and attaches the three files.
 
+## Credits
+
+The `deep_research` tool follows [dzhng/deep-research](https://github.com/dzhng/deep-research) (MIT, by David Zhang). Its license is in `licenses/deep-research.txt`.
+
 ## License
 
 MIT
