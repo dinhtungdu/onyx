@@ -176,6 +176,73 @@ export default async function (obs, t) {
 		t.check(existsSync(fileOf("Small rituals.md")), "other notes must stay");
 	});
 
+	// Waits until Obsidian's metadata cache has indexed what the write tool just made.
+	const indexed = async (js) => {
+		for (let i = 0; i < 40; i++) {
+			if (await obs.eval(js)) return;
+			await new Promise((r) => setTimeout(r, 250));
+		}
+		t.check(false, `the metadata cache never showed: ${js}`);
+	};
+
+	await t.step("move_note renames, makes folders, updates links, and never overwrites", async () => {
+		await obs.eval(`(() => { app.vault.setConfig("alwaysUpdateLinks", true); return true; })()`);
+		await ok("write", { path: "Moves/Source.md", content: "# Source\n" });
+		await ok("write", { path: "Moves/Pointer.md", content: "see [[Source]] and [[Source|that note]]\n" });
+		await ok("write", { path: "Moves/Taken.md", content: "taken" });
+		await indexed(`app.metadataCache.resolvedLinks["Moves/Pointer.md"]?.["Moves/Source.md"] === 2`);
+		const moved = await ok("move_note", { from: "Moves/Source.md", to: "Moves/Deep/New folder/Renamed.md" });
+		t.check(moved === "Moved Moves/Source.md to Moves/Deep/New folder/Renamed.md. 1 note(s) linked to it. Obsidian updated their links as the user's settings say.", moved);
+		t.check(!existsSync(fileOf("Moves/Source.md")) && readFileSync(fileOf("Moves/Deep/New folder/Renamed.md"), "utf8") === "# Source\n", "the file did not move");
+		t.check(await obs.eval(`!!app.vault.getFolderByPath("Moves/Deep/New folder")`), "the folder is not in Obsidian");
+		const linker = readFileSync(fileOf("Moves/Pointer.md"), "utf8");
+		t.check(linker.includes("[[Renamed]]") && linker.includes("[[Renamed|that note]]") && !linker.includes("[[Source"), `links not updated: ${linker}`);
+		// No extension keeps the old one; a move out of a folder to the root works; a file nobody links to says so.
+		t.check((await ok("move_note", { from: "Moves/Deep/New folder/Renamed.md", to: "Moves/Plain name" })).startsWith("Moved Moves/Deep/New folder/Renamed.md to Moves/Plain name.md. 1 note(s)"), "extension kept");
+		t.check((await ok("move_note", { from: "Moves/Taken.md", to: "/Taken now.md" })) === "Moved Moves/Taken.md to Taken now.md. No notes linked to it.", "root move");
+		await ok("move_note", { from: "Moves/Plain name.md", to: "Moves/Back.md" });
+		// Refusals leave everything as it was.
+		await fails("move_note", { from: "Moves/Pointer.md", to: "Moves/Back.md" }, /already there/);
+		await fails("move_note", { from: "Moves/Gone.md", to: "Moves/Anywhere.md" }, /not a file/);
+		await fails("move_note", { from: "Moves", to: "Elsewhere" }, /not a file/);
+		await fails("move_note", { from: "Moves/Pointer.md", to: "Moves/Pointer.md" }, /already at that path/);
+		await fails("move_note", { from: "Moves/Pointer.md", to: ".hidden/Linker.md" }, /hidden/);
+		await fails("move_note", { from: "Moves/Pointer.md", to: ".obsidian/Linker.md" }, /config folder/);
+		await fails("move_note", { from: ".obsidian/app.json", to: "app.json" }, /config folder/);
+		await fails("move_note", { from: "Moves/Pointer.md", to: "../Out.md" }, /inside the vault/);
+		t.check(existsSync(fileOf("Moves/Pointer.md")) && existsSync(fileOf("Moves/Back.md")), "a refused move changed the vault");
+		t.log("renamed into new folders, links rewritten, extension kept, 8 refusals");
+	});
+
+	await t.step("open_note opens the note in the main area and leaves the chat open and focused", async () => {
+		await ok("write", { path: "Moves/Long.md", content: Array.from({ length: 120 }, (_, i) => `line ${i + 1}`).join("\n") + "\n" });
+		await indexed(`!!app.vault.getFileByPath("Moves/Long.md")`);
+		await obs.eval(`(async () => { await app.commands.executeCommandById("onyx-agent:open-onyx"); return true; })()`);
+		await new Promise((r) => setTimeout(r, 500));
+		const state = () => obs.eval(`(() => {
+		  const w = app.workspace;
+		  const main = w.getLeavesOfType("markdown").filter((l) => l.getRoot() === w.rootSplit).map((l) => l.view.file?.path);
+		  return { main, right: !w.rightSplit.collapsed, typing: document.activeElement?.classList.contains("onyx-chat-input") };
+		})()`);
+		await obs.eval(`(() => { document.querySelector(".onyx-chat-input").focus(); return true; })()`);
+		t.check((await state()).right && (await state()).typing, "the chat is not open and focused before the test");
+		const text = await ok("open_note", { path: "Moves/Long.md", line: 100 });
+		t.check(text === "Opened Moves/Long.md at line 100.", text);
+		await new Promise((r) => setTimeout(r, 600));
+		const after = await state();
+		t.check(after.main.includes("Moves/Long.md"), `the note is not open in the main area: ${JSON.stringify(after)}`);
+		t.check(after.right, `the Onyx sidebar closed: ${JSON.stringify(after)}`);
+		t.check(after.typing, `focus left the chat input: ${JSON.stringify(after)}`);
+		const scroll = await obs.eval(`(() => { const l = app.workspace.getLeavesOfType("markdown").find((l) => l.view.file?.path === "Moves/Long.md"); const e = l.view.getEphemeralState(); return { top: e.scroll ?? null, line: e.line ?? null, cursor: l.view.editor?.getCursor?.() ?? null }; })()`);
+		t.log("after open_note:", JSON.stringify(after), "scroll:", JSON.stringify(scroll));
+		t.check((scroll.top ?? 0) > 60 || (scroll.cursor?.line ?? 0) >= 90, `the note did not scroll to line 100: ${JSON.stringify(scroll)}`);
+		t.check((await ok("open_note", { path: "/Small rituals.md" })) === "Opened Small rituals.md.", "no line");
+		await fails("open_note", { path: "Moves/Nope.md" }, /not a file/);
+		await fails("open_note", { path: ".obsidian/app.json" }, /config folder/);
+		await obs.screenshot("05-open-note");
+		rmSync(fileOf("Moves"), { recursive: true });
+	});
+
 	// The symlink checks are desktop only: Android has no Node to follow a link with. In mobile mode the symlink
 	// parts of this step are skipped; ../, absolute paths and the config folder are still refused.
 	const links = !obs.mobile;
