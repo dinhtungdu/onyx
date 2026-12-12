@@ -10,6 +10,7 @@ import { readAttachment } from "./attachments.ts";
 import { ConfirmDelete, label, ModelPicker } from "./dialogs.ts";
 import { MAX_ATTACHMENTS, userContent, type Attachment } from "./message.ts";
 import { project, type ChatSource, type ChatState, type ChatTurn } from "./project.ts";
+import { researchPrompt } from "./research.ts";
 import { KeyedList, noteTitle, turnRow } from "./turn.ts";
 
 export const VIEW_TYPE = "onyx-chat";
@@ -37,6 +38,7 @@ export class OnyxView extends ItemView {
 	private button!: HTMLButtonElement;
 	private tray!: HTMLElement;
 	private clip!: HTMLButtonElement;
+	private researchToggle!: HTMLButtonElement;
 	private picker!: HTMLInputElement;
 	private turns!: KeyedList<ChatTurn>;
 
@@ -57,6 +59,8 @@ export class OnyxView extends ItemView {
 	private attachments: Attachment[] = [];
 	/** Files still being read. */
 	private importing = 0;
+	/** The Deep research toggle: on, the next message goes out as "Deep research: …". */
+	private research = false;
 	/** The note that is open, and the one the user dropped from this message. */
 	private note?: string;
 	private droppedNote?: string;
@@ -126,9 +130,11 @@ export class OnyxView extends ItemView {
 		const row = composer.createDiv({ cls: "onyx-chat-row" });
 		this.clip = row.createEl("button", { cls: "onyx-chat-clip", attr: { "aria-label": "Attach files" } });
 		setIcon(this.clip, "paperclip");
+		this.researchToggle = row.createEl("button", { cls: "onyx-chat-research", attr: { "aria-label": "Deep research", "aria-pressed": "false" } });
+		setIcon(this.researchToggle, "telescope");
 		this.button = row.createEl("button", { cls: "onyx-chat-send" });
 
-		this.turns = new KeyedList<ChatTurn>(list, turnRow(this.app, this));
+		this.turns = new KeyedList<ChatTurn>(list, turnRow(this.app, this, { stop: () => void this.stop(), open: (path) => void this.app.workspace.openLinkText(path, "", false) }));
 		this.register(() => this.turns.dispose());
 
 		this.registerDomEvent(this.scroller, "scroll", () => {
@@ -150,6 +156,11 @@ export class OnyxView extends ItemView {
 		this.earlier.addEventListener("click", () => void this.loadEarlier());
 		this.retryButton.addEventListener("click", () => void this.retry());
 		this.clip.addEventListener("click", (evt) => this.openPicker(evt));
+		this.researchToggle.addEventListener("click", () => {
+			this.research = !this.research;
+			this.drawTray();
+			this.paint();
+		});
 		this.picker.addEventListener("change", () => {
 			const files = Array.from(this.picker.files ?? []);
 			this.picker.value = "";
@@ -315,6 +326,9 @@ export class OnyxView extends ItemView {
 		this.button.toggleClass("is-stop", stop);
 		this.button.disabled = !stop && (connected === false || this.importing > 0);
 		this.clip.disabled = this.importing > 0;
+		this.researchToggle.toggleClass("is-on", this.research);
+		this.researchToggle.setAttr("aria-pressed", String(this.research));
+		this.researchToggle.setAttr("title", this.research ? "Deep research is on for the next message" : "Deep research: search the web and save a cited report as a note");
 		// A notice or card that appears below the messages must not sit out of sight.
 		if (this.following) this.scrollToBottom();
 	}
@@ -375,11 +389,13 @@ export class OnyxView extends ItemView {
 		this.sendError = undefined;
 		this.following = true;
 		try {
-			await (await this.plugin.ready).send(userContent(text, note, sent));
+			const asked = this.research && text ? researchPrompt(text) : text;
+			await (await this.plugin.ready).send(userContent(asked, note, sent));
 			// A rejected send keeps the draft and the attachments; an accepted one clears them unless the user already changed them.
 			if (this.input.value.trim() === text) this.input.value = "";
 			this.attachments = this.attachments.filter((a) => !sent.includes(a));
 			this.droppedNote = undefined;
+			this.research = false;
 			this.growInput();
 			this.drawTray();
 		} catch (error) {
@@ -449,7 +465,7 @@ export class OnyxView extends ItemView {
 		const tray = this.tray;
 		tray.empty();
 		const note = this.shownNote();
-		tray.toggle(!!note || this.attachments.length > 0);
+		tray.toggle(!!note || this.research || this.attachments.length > 0);
 		const chip = (cls: string, name: string, title: string, remove: () => void, lead: (el: HTMLElement) => void) => {
 			const el = tray.createDiv({ cls: `onyx-chat-chip ${cls}`, attr: { title } });
 			lead(el);
@@ -459,6 +475,13 @@ export class OnyxView extends ItemView {
 			x.addEventListener("click", remove);
 		};
 		const icon = (name: string) => (el: HTMLElement) => setIcon(el.createSpan({ cls: "onyx-chat-chip-icon" }), name);
+		if (this.research) {
+			chip("is-note", "Deep research", "Deep research is on for this message", () => {
+				this.research = false;
+				this.drawTray();
+				this.paint();
+			}, icon("telescope"));
+		}
 		if (note) {
 			chip("is-note", noteTitle(note), note, () => {
 				this.droppedNote = note;

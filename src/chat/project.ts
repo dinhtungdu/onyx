@@ -13,6 +13,7 @@ interface Message {
 	content?: string | Block[];
 	toolCallId?: string;
 	isError?: boolean;
+	details?: unknown;
 	stopReason?: string;
 }
 interface Entry {
@@ -24,6 +25,7 @@ interface Slot {
 	callId?: string;
 	status: "pending" | "running" | "sleeping" | "waiting" | "done";
 	output?: string;
+	details?: unknown;
 }
 
 /** What the view needs from a `TranscriptView`. */
@@ -42,6 +44,8 @@ export interface ChatTool {
 	isSkill: boolean;
 	args: unknown;
 	output: string;
+	/** What the tool reported for the UI (`api.details`), live while it runs and kept on its result. */
+	details?: unknown;
 	status: ToolStatus;
 }
 
@@ -161,6 +165,7 @@ export function project(source: ChatSource): ChatState {
 			isSkill: !!skill,
 			args: call.arguments,
 			output: result ? messageText(result.content) : (slot?.output ?? ""),
+			details: result ? result.details : slot?.details,
 			status,
 		};
 	}

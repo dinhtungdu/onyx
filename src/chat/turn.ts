@@ -4,8 +4,9 @@ import { Component, MarkdownRenderer, setIcon, type App } from "obsidian";
 import type { ChatTool, ChatTurn, WorkItem } from "./project.ts";
 import { stableEnd } from "./blocks.ts";
 import { workTitle } from "./project.ts";
+import { researchCard, RESEARCH_TOOL, type ResearchActions } from "./research.ts";
 
-interface Row<T> {
+export interface Row<T> {
 	el: HTMLElement;
 	update(item: T): void;
 	dispose?(): void;
@@ -248,7 +249,7 @@ function drawMedia(media: HTMLElement, turn: ChatTurn) {
 /** `Folder/My note.md` shows as `My note`. */
 export const noteTitle = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/i, "");
 
-export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<ChatTurn> {
+export function turnRow(app: App, owner: Component, actions: ResearchActions): (turn: ChatTurn) => Row<ChatTurn> {
 	return () => {
 		const el = createDiv({ cls: "onyx-chat-turn" });
 		const prompt = el.createDiv({ cls: "onyx-chat-user" });
@@ -261,6 +262,9 @@ export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<Cha
 		const title = head.createSpan({ cls: "onyx-chat-work-title" });
 		const body = work.createDiv({ cls: "onyx-chat-work-body" });
 		const items = new KeyedList<WorkItem>(body, workRow);
+		// A deep research run gets a card of its own, outside the closed work disclosure, so its progress and Open note stay in sight.
+		const cardsEl = el.createDiv({ cls: "onyx-research-cards" });
+		const cards = new KeyedList<ChatTool>(cardsEl, () => researchCard(actions));
 		const answer = new Answer(app, owner);
 		el.appendChild(answer.el);
 
@@ -297,11 +301,15 @@ export function turnRow(app: App, owner: Component): (turn: ChatTurn) => Row<Cha
 				work.toggleClass("is-working", next.working);
 				setText(title, workTitle(next));
 				items.sync(next.work, (w) => w.id);
+				const runs = next.work.flatMap((w) => (w.kind === "tool" && w.tool.name === RESEARCH_TOOL ? [w.tool] : []));
+				cardsEl.toggle(runs.length > 0);
+				cards.sync(runs, (t) => t.id);
 				answer.set(next.answer, next.working);
 				paint();
 			},
 			dispose() {
 				items.dispose();
+				cards.dispose();
 				answer.dispose();
 			},
 		};

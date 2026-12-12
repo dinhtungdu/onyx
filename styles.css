@@ -166,10 +166,13 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.onyx-chat { padding-b
 /* The row sits 4 px lower than the box's 4 px gap puts it, so the text and the buttons have room. */
 .onyx-chat .onyx-chat-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 /* Plain buttons: Obsidian's button look is switched off. Each has a 36 px touch area. Its negative margin lets the touch area reach into the box padding, so the row is 24 px tall and the 24 px circle fills it. */
-.onyx-chat .onyx-chat-clip, .onyx-chat .onyx-chat-send, .onyx-chat .onyx-chat-chip-remove { padding: 0; border: 0; background: none; box-shadow: none; display: flex; align-items: center; justify-content: center; }
-.onyx-chat .onyx-chat-clip { flex: none; margin: -6px auto -6px -6px; width: 36px; height: 36px; color: var(--text-normal); }
+.onyx-chat .onyx-chat-clip, .onyx-chat .onyx-chat-research, .onyx-chat .onyx-chat-send, .onyx-chat .onyx-chat-chip-remove { padding: 0; border: 0; background: none; box-shadow: none; display: flex; align-items: center; justify-content: center; }
+.onyx-chat .onyx-chat-clip, .onyx-chat .onyx-chat-research { flex: none; margin: -6px 0 -6px -6px; width: 36px; height: 36px; color: var(--text-normal); }
 .onyx-chat .onyx-chat-clip:disabled { opacity: 0.4; }
-.onyx-chat .onyx-chat-clip svg { width: 16px; height: 16px; }
+.onyx-chat .onyx-chat-clip svg, .onyx-chat .onyx-chat-research svg { width: 16px; height: 16px; }
+/* The Deep research toggle sits next to the paperclip, same size and color. The row's auto margin moves from the paperclip to it, so Send stays on the right. */
+.onyx-chat .onyx-chat-research { margin-right: auto; width: 36px; height: 36px; color: var(--text-normal); }
+.onyx-chat .onyx-chat-research.is-on { color: var(--text-accent); }
 /* The main button: a solid 24 px circle in the text color with the glyph in the background color. Enabled, it is never faded. */
 .onyx-chat .onyx-chat-send { position: relative; flex: none; width: 36px; height: 36px; margin: -6px -8px -6px 0; color: var(--background-primary); }
 .onyx-chat .onyx-chat-send::before { content: ""; position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--text-normal); box-shadow: none; }
@@ -216,3 +219,23 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.onyx-chat { padding-b
 .is-mobile .onyx-chat .onyx-chat-pre { max-height: 40vh; overflow-x: hidden; }
 .is-mobile .onyx-chat .onyx-chat-tool-head { min-height: 32px; }
 .is-phone .onyx-chat-picker .onyx-chat-pick { min-height: 44px; }
+
+/* The Deep research card: a quiet box in the turn with the run's step, a thin bar, the counts and a Stop or Open note button. */
+.onyx-chat .onyx-research-cards { display: flex; flex-direction: column; gap: 8px; }
+.onyx-chat .onyx-research { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.onyx-chat .onyx-research-head { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--onyx-smaller); }
+.onyx-chat .onyx-research-icon { display: inline-flex; }
+.onyx-chat .onyx-research-icon svg { width: 14px; height: 14px; }
+.onyx-chat .onyx-research-label { flex: 1; min-width: 0; }
+.onyx-chat .onyx-research-time { font-variant-numeric: tabular-nums; }
+.onyx-chat .onyx-research-title { font-weight: var(--font-semibold); line-height: 1.3; overflow-wrap: anywhere; }
+.onyx-chat .onyx-research-step { color: var(--text-muted); font-size: var(--onyx-small); line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.onyx-chat .onyx-research-bar { height: 3px; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
+.onyx-chat .onyx-research-fill { height: 100%; width: 0; border-radius: 2px; background: var(--interactive-accent); transition: width 0.3s; }
+.onyx-chat .onyx-research-count { color: var(--text-muted); font-size: var(--onyx-smaller); font-variant-numeric: tabular-nums; }
+.onyx-chat .onyx-research-ended { color: var(--text-muted); font-size: var(--onyx-small); white-space: pre-line; overflow-wrap: anywhere; }
+.onyx-chat .onyx-research-buttons { display: flex; gap: 8px; }
+.onyx-chat .onyx-research-button { height: auto; min-height: 28px; padding: 0 12px; font-size: var(--onyx-small); }
+.is-mobile .onyx-chat .onyx-research-button { min-height: 36px; }
+.onyx-chat .onyx-research-button:not(.mod-cta) { background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .onyx-chat .onyx-research-fill { transition: none; } }
