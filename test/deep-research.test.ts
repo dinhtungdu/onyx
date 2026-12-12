@@ -58,6 +58,11 @@ describe("renderNote", () => {
 		expect(cited).toBe(2);
 	});
 
+	it("puts a space between adjacent citations, so Obsidian does not read them as a reference link", () => {
+		const { content } = renderNote({ ...base, report: "A [1][2][2] and [2][1](https://x.test) and [1][9][2]." });
+		expect(content).toContain("A [1] [2] [2] and [2][1](https://x.test) and [1] [2].");
+	});
+
 	it("replaces a Sources section and a title the model added with its own list", () => {
 		const report = "# Bee flight\n\n## Summary\nThey flap [1].\n\n## Sources\n\n1. [Made up](https://made.up)\n";
 		const { content } = renderNote({ ...base, report });

@@ -35,7 +35,7 @@ const SKIPPED_PAGES = "stopped at the page limit";
 type Source = { url: string; title: string };
 type Finding = { text: string; urls: string[] };
 /** One search query's work, as kept in a memo. Children are its follow-up queries, one level deeper. */
-type Branch = { query: string; goal: string; sources: Source[]; findings: Finding[]; followUps: string[]; error?: string; usage?: Usage };
+type Branch = { query: string; goal: string; sources: Source[]; findings: Finding[]; followUps: string[]; error?: string; usage?: Usage; cut?: boolean };
 type Planned = { title?: string; queries: { query: string; goal: string }[]; usage?: Usage };
 type Caps = typeof CAPS;
 
@@ -144,6 +144,8 @@ export function renderNote(options: { topic: string; report: string; sources: So
 		cited.add(n);
 		return match;
 	});
+	// Obsidian reads `[1][2]` as a reference link and shows only "1", so adjacent citations get a space between them.
+	body = body.replace(/(\[\d{1,3}\])(?=\[\d{1,3}\](?!\())/g, "$1 ");
 	const about = [`Deep research · ${date} · ${sources.length} source${sources.length === 1 ? "" : "s"} · ${model}`,
 		`Limits: ${caps.breadth} queries per round, ${caps.depth} round${caps.depth === 1 ? "" : "s"}, ${caps.sources} pages, ${caps.minutes} minutes${options.stoppedEarly ? ` · ${options.stoppedEarly}` : ""}`,
 		`Asked: ${topic.replace(/\s+/g, " ").trim()}`];
@@ -178,7 +180,7 @@ ${sources.map((source, i) => `[${i + 1}] ${source.title} — ${source.url}`).joi
 ${findings.join("\n")}
 </findings>`;
 
-export function createDeepResearchTool(search: Search, read: Read, exists: Exists) {
+export function createDeepResearchTool(search: Search, read: Read, exists: Exists | undefined) {
 	return defineTool({
 		name: "deep_research",
 		description: `Research a topic on the web in depth and save a cited report as a new note in ${FOLDER}/. It plans search queries, reads up to ${CAPS.sources} pages in about ${CAPS.minutes} minutes, follows up on what it finds, and writes a report with numbered citations and a Sources list. Use it when the user asks to research something, asks for deep research, starts a message with "Deep research:", or wants a thorough cited report; not for a quick fact (use web_search for that). Ask 1 to 3 clarifying questions first only when the topic is too vague to research well.`,
@@ -266,7 +268,12 @@ export function createDeepResearchTool(search: Search, read: Read, exists: Exist
 							if (signal?.aborted) throw error;
 							return { ...query, sources: [], findings: [], followUps: [], error: message(error) };
 						}
-						const picked = found.filter((result) => !visited.has(result.url)).slice(0, Math.min(PAGES_PER_QUERY, caps.sources - reading));
+						const fresh = found.filter((result) => !visited.has(result.url));
+						const room = caps.sources - reading;
+						if (room <= 0) return { ...query, sources: [], findings: [], followUps: [], error: SKIPPED_PAGES };
+						const picked = fresh.slice(0, Math.min(PAGES_PER_QUERY, room));
+						// The page limit, not the search, kept this query from reading more.
+						const cut = room < PAGES_PER_QUERY && fresh.length > picked.length;
 						for (const result of picked) visited.add(result.url);
 						reading += picked.length;
 						await report({ step: `Reading ${picked.length} page${picked.length === 1 ? "" : "s"} for: ${query.query}` });
@@ -289,6 +296,7 @@ export function createDeepResearchTool(search: Search, read: Read, exists: Exist
 							findings,
 							followUps: (parsed.followUps ?? []).filter((q) => typeof q === "string" && q.trim()).slice(0, followUpCount),
 							usage: reply.usage,
+							...(cut ? { cut } : {}),
 						};
 					});
 				} finally {
@@ -300,6 +308,7 @@ export function createDeepResearchTool(search: Search, read: Read, exists: Exist
 				progress.queriesDone++;
 				await report({ sourcesRead: Math.min(reading, caps.sources) });
 				if (branch.error === SKIPPED_TIME || branch.error === SKIPPED_PAGES) stopped ??= branch.error;
+				if (branch.cut) stopped ??= SKIPPED_PAGES;
 				if (depth <= 1 || branch.followUps.length === 0 || branch.error) return [branch];
 				const limit = limitReached();
 				if (limit) {
@@ -339,12 +348,22 @@ export function createDeepResearchTool(search: Search, read: Read, exists: Exist
 				// A stopped run saves nothing.
 				signal?.throwIfAborted();
 				await report({ phase: "saving", step: "Saving the note" });
-				const path = await step<{ path: string }>("path", async () => {
-					for (let n = 1; ; n++) {
-						const candidate = `${FOLDER}/${fileName(title)}${n === 1 ? "" : ` ${n}`}.md`;
-						if (!(await exists(candidate))) return { path: candidate };
-					}
-				});
+				// Without a way to tell which names are taken, and write replaces a file, save nothing rather than risk
+				// replacing a note. The same when the check itself fails.
+				const unsafe = (why: string) => ({ output: text(`The report is written, but ${why}\n\n${note.content}`), isError: true, usage });
+				if (!exists) return unsafe("this chat has no workspace to save it in.");
+				let path: { path: string };
+				try {
+					path = await step<{ path: string }>("path", async () => {
+						for (let n = 1; ; n++) {
+							const candidate = `${FOLDER}/${fileName(title)}${n === 1 ? "" : ` ${n}`}.md`;
+							if (!(await exists(candidate))) return { path: candidate };
+						}
+					});
+				} catch (error) {
+					if (signal?.aborted) throw error;
+					return unsafe(`the chat could not check which note names are free (${message(error)}), so nothing was saved.`);
+				}
 				// The chat's own write tool saves the note, the same way it writes every other note.
 				const saved = await api.executeTool("write", { path: path.path, content: note.content }, context, { key: "save" });
 				if (saved.isError) {

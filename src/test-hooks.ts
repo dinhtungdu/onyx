@@ -14,5 +14,8 @@ import { STREAMING_ROUTES } from "./mobile-fetch.ts";
 import type OnyxPlugin from "./main.ts";
 
 export function installTestHooks(plugin: OnyxPlugin) {
+	// A scenario that reloads the plugin mid-run needs its scripted model back before the chat resumes, so it keeps the faux provider on `window`.
+	const faux = (window as unknown as { __onyxFaux?: { provider: Parameters<OnyxPlugin["models"]["setProvider"]>[0] } }).__onyxFaux;
+	if (faux) plugin.models.setProvider(faux.provider);
 	(plugin as OnyxPlugin & { test?: unknown }).test = { piAi, piDurable, piSchema, ctx: BACKGROUND_CONTEXT, webSearch, webTools, requireNode: (name: string) => require(name), platformFetch, streamingRoutes: STREAMING_ROUTES };
 }
