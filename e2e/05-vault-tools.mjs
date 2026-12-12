@@ -243,6 +243,38 @@ export default async function (obs, t) {
 		rmSync(fileOf("Moves"), { recursive: true });
 	});
 
+	await t.step("note_info and find_by_tag read tags, headings, links and backlinks from the metadata cache", async () => {
+		await ok("write", { path: "Tags/Project A.md", content: "---\ntags: [project/onyx, Shared]\nauthor: Tung\n---\n# Project A\n\n## Plan\nSee [[Project B]], [[Missing note]] and [[Project B]] again. #inline-tag #project/onyx\n\n![[Small rituals]]\n" });
+		await ok("write", { path: "Tags/Project B.md", content: "# Project B\n\nBack to [[Project A]] and [[Project A|the first]]. #project\n" });
+		await ok("write", { path: "Tags/Other.md", content: "Not the same: #projects #shared\n" });
+		await indexed(`(() => { const c = app.metadataCache, r = c.resolvedLinks; return ["Tags/Project A.md", "Tags/Project B.md", "Tags/Other.md"].every((p) => c.getFileCache(app.vault.getFileByPath(p))) && r["Tags/Project B.md"]?.["Tags/Project A.md"] === 2 && r["Tags/Project A.md"]?.["Tags/Project B.md"] === 2; })()`);
+		const info = await ok("note_info", { path: "Tags/Project A.md" });
+		t.log(info);
+		t.check(info.startsWith("Tags/Project A.md\n\nFrontmatter:\n") && /author: Tung/.test(info) && /project\/onyx/.test(info.split("Tags (")[0]), "frontmatter");
+		t.check(/Tags \(3\):\n#project\/onyx\n#Shared\n#inline-tag\n/.test(info), `tags are not deduped or not in order: ${info}`);
+		t.check(info.includes("Headings (2):\n# Project A\n## Plan\n"), "headings");
+		t.check(info.includes("Links (2):\nTags/Project B.md\nMissing note (unresolved)\n"), "links");
+		t.check(info.includes("Embeds (1):\nSmall rituals.md\n"), "embeds");
+		t.check(info.includes("Backlinks (1):\nTags/Project B.md (2)"), "backlinks");
+		const plain = await ok("note_info", { path: "Tags/Other.md" });
+		t.check(!plain.includes("Frontmatter") && !plain.includes("Backlinks") && plain.includes("#projects") && plain.includes("#shared"), `plain note: ${plain}`);
+		await fails("note_info", { path: "Tags" }, /not a note/);
+		await fails("note_info", { path: ".obsidian/app.json" }, /config folder/);
+		const nested = await ok("find_by_tag", { tag: "project" });
+		t.check(nested === "Tags/Project A.md (#project/onyx)\nTags/Project B.md (#project)", `nested match: ${nested}`);
+		t.check((await ok("find_by_tag", { tag: "#PROJECT/Onyx" })) === "Tags/Project A.md (#project/onyx)", "exact nested tag, any case");
+		t.check((await ok("find_by_tag", { tag: "shared" })) === "Tags/Other.md (#shared)\nTags/Project A.md (#Shared)", "frontmatter and inline tags both count");
+		t.check((await ok("find_by_tag", { tag: "ideas", path: "Ideas" })).startsWith("Ideas/A place for someday.md"), "fixture tag in a folder");
+		t.check(/^No notes carry #ideas/.test(await ok("find_by_tag", { tag: "#ideas", path: "Tags" })), "path limits the search");
+		t.check(/^No notes carry/.test(await ok("find_by_tag", { tag: "nothing-here" })), "unknown tag");
+		const all = (await ok("find_by_tag", { path: "Tags" })).toLowerCase().split("\n");
+		t.check(all.join("|") === "#shared (2)|#inline-tag (1)|#project (1)|#project/onyx (1)|#projects (1)", `tags in Tags/: ${all}`);
+		const vaultWide = await ok("find_by_tag", {});
+		t.check(vaultWide.includes("#ideas (") && vaultWide.includes("#someday (1)") && vaultWide.includes("#project/onyx (1)"), `vault-wide tags: ${vaultWide}`);
+		await fails("find_by_tag", { tag: "x", path: ".obsidian" }, /config folder/);
+		rmSync(fileOf("Tags"), { recursive: true });
+	});
+
 	// The symlink checks are desktop only: Android has no Node to follow a link with. In mobile mode the symlink
 	// parts of this step are skipped; ../, absolute paths and the config folder are still refused.
 	const links = !obs.mobile;
