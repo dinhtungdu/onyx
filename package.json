@@ -1,6 +1,6 @@
 {
   "name": "onyx-agent",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "description": "Onyx Agent: an ongoing AI chat for Obsidian",
   "type": "module",
