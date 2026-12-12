@@ -275,6 +275,25 @@ export default async function (obs, t) {
 		rmSync(fileOf("Tags"), { recursive: true });
 	});
 
+	await t.step("list_commands finds core commands and hides Onyx's own; run_command runs one and refuses unknown ids", async () => {
+		const sidebar = `app.workspace.leftSplit.collapsed`;
+		const found = await ok("list_commands", { query: "TOGGLE LEFT" });
+		t.check(/^app:toggle-left-sidebar: .*[Ss]idebar/m.test(found), `list_commands: ${found}`);
+		t.check((await ok("list_commands", { query: "zzz-no-such-command" })).startsWith("No commands match"), "no match");
+		t.check(!(await ok("list_commands", { query: "onyx" })).includes("onyx-agent:"), "Onyx's own command is listed");
+		const everything = (await ok("list_commands", {})).split("\n");
+		t.check(everything.length === 101 && /^Results truncated: \d+ more/.test(everything.at(-1)), `all commands: ${everything.length} lines, last ${everything.at(-1)}`);
+		const before = await obs.eval(sidebar);
+		const ran = await ok("run_command", { id: "app:toggle-left-sidebar" });
+		t.check(/^Ran ".*" \(app:toggle-left-sidebar\)\.$/.test(ran), ran);
+		t.check((await obs.eval(sidebar)) === !before, "the command did not change the sidebar");
+		await ok("run_command", { id: "app:toggle-left-sidebar" });
+		t.check((await obs.eval(sidebar)) === before, "the sidebar is not back");
+		await fails("run_command", { id: "no-such:command" }, /Unknown command id/);
+		await fails("run_command", { id: "onyx-agent:open-onyx" }, /Unknown command id/);
+		await fails("run_command", { id: "" }, /Unknown command id/);
+	});
+
 	// The symlink checks are desktop only: Android has no Node to follow a link with. In mobile mode the symlink
 	// parts of this step are skipped; ../, absolute paths and the config folder are still refused.
 	const links = !obs.mobile;

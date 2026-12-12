@@ -8,6 +8,15 @@ import { isHidden } from "./paths.ts";
 import { normalizeTag, tagMatches } from "./tags.ts";
 
 const MAX_LIST = 200;
+const MAX_COMMANDS = 100;
+/** Onyx's own commands. They are not for the model. `onyx-agent` is the plugin id in manifest.json. */
+const OWN_COMMANDS = "onyx-agent:";
+
+/** Obsidian's command registry. It is not in the public typings. */
+interface Commands {
+	listCommands(): { id: string; name: string }[];
+	executeCommandById(id: string): boolean;
+}
 // Like vault.ts: leave room for the "more not shown" notes at the end of a result.
 const outputLimits = { maxLines: 2100, maxBytes: 128 * 1024 };
 
@@ -164,5 +173,36 @@ export function obsidianExtension(vault: VaultAccess): Extension {
 		},
 	});
 
-	return defineExtension({ name: "obsidian", tools: [moveNote, openNote, noteInfo, findByTag] });
+	const commands = () => (app as unknown as { commands: Commands }).commands;
+	const available = () => commands().listCommands().filter((command) => !command.id.startsWith(OWN_COMMANDS));
+
+	const listCommands = defineTool({
+		name: "list_commands",
+		description: `List Obsidian commands, the actions in the command palette, as "id: name". Filter them with a query that matches the id or the name, ignoring case. Shows up to ${MAX_COMMANDS}. Use it to find the exact id before run_command.`,
+		parameters: obj({ query: opt(str({ description: "Text to look for in the command id or name, such as daily or toggle" })) }),
+		replay: "safe",
+		execute: async ({ query }) => {
+			const needle = query?.trim().toLowerCase() ?? "";
+			const found = available().filter((command) => `${command.id} ${command.name}`.toLowerCase().includes(needle));
+			if (found.length === 0) return text("No commands match. Try a shorter query.");
+			const lines = found.slice(0, MAX_COMMANDS).map((command) => `${command.id}: ${command.name}`);
+			if (found.length > MAX_COMMANDS) lines.push(`Results truncated: ${found.length - MAX_COMMANDS} more. Use a longer query.`);
+			return text(lines.join("\n"));
+		},
+	});
+
+	const runCommand = defineTool({
+		name: "run_command",
+		description:
+			"Run one Obsidian command by id, as if the user chose it in the command palette. Use it only when the user asks for that action. Find the exact id with list_commands first; never guess one. Never run a command that deletes, resets or uninstalls anything, or turns off safeguards, unless the user named that exact action. Many commands act on the open note or the active pane and fail when there is none. Returns whether Obsidian ran it.",
+		parameters: obj({ id: str({ description: "Exact command id from list_commands, such as app:toggle-left-sidebar" }) }),
+		execute: async ({ id }) => {
+			const command = available().find((candidate) => candidate.id === id);
+			if (!command) throw new Error(`Unknown command id: ${id}. Use list_commands to find the exact id.`);
+			if (!commands().executeCommandById(id)) throw new Error(`Obsidian did not run "${command.name}" (${id}). It may need something that is not open, such as a note.`);
+			return text(`Ran "${command.name}" (${id}).`);
+		},
+	});
+
+	return defineExtension({ name: "obsidian", tools: [moveNote, openNote, noteInfo, findByTag, listCommands, runCommand] });
 }
