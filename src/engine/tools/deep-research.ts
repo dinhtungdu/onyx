@@ -1,9 +1,15 @@
 // deep_research for Onyx's chat: plan search queries, search and read pages, pull out findings, go one level
 // deeper on follow-up questions, then write a cited report and save it as a note. The loop is a port of
 // dzhng/deep-research (https://github.com/dzhng/deep-research, MIT, by David Zhang), with GPT Researcher's split
-// into a planner, readers and a writer. It is Markup's deep-research.ts, kept as close to it as it can be so the two
-// can become one file. It uses the chat's own model through `api.models`, and searches with the same keyless search
-// as web_search.
+// into a planner, readers and a writer. It uses the chat's own model through `api.models`, and searches with the same
+// keyless search as web_search.
+//
+// This file is a copy of Markup's WebAccess/src/deep-research.ts
+// (https://github.com/dinhtungdu/markup/blob/841d3e7/WebAccess/src/deep-research.ts, last synced at 841d3e7).
+// Markup's file is the source: to sync, diff it against this one and carry its changes over.
+// Onyx-only changes to keep: the injected exists() vault check (instead of api.env), raceAbort() around model
+// calls, searches and page reads (Android requestUrl can't be cancelled), pi-schema obj/str for the parameters,
+// and citations written as \[n\] so Obsidian's editor does not read them as links.
 //
 // Every finished step is kept with `api.memo`, and the tool is replay-safe, so a run that the app stops resumes on the next
 // open and skips the steps it already did.
