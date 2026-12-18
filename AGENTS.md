@@ -7,6 +7,7 @@ An Obsidian plugin for desktop and Android that gives a vault one durable agent 
 - `npm run typecheck`: `tsc --noEmit`.
 - `npm test`: vitest unit tests in `test/` (Node fetch streaming, `requestUrl` fetch, the Android fetch fallback, credential store, `OnyxChat` on `fake-indexeddb` with a faux model).
 - `npm run build`: bundle to `build/` (`main.js`, `manifest.json`, `styles.css`). `node esbuild.config.mjs --outdir <dir> [--test]`. `--test` adds `plugin.test` (see below). Never ship a `--test` build.
+- `npm run screenshots`: `scripts/screenshots.mjs`. Takes the README's phone pictures into `docs/screenshots/` (port 9335, mobile mode, 2x, `--test` build, demo vault, scripted model; needs ImageMagick). Two runs give the same files. `SCREENSHOTS_OUT=<dir>` writes elsewhere.
 - `npm run e2e [-- e2e/01-engine.mjs ...]`: builds, starts a real headless Obsidian 1.15.1, runs the scenario files in `e2e/`.
 - `ONYX_E2E_MOBILE=1 npm run e2e -- e2e/00-mobile-guard.mjs e2e/01-engine.mjs e2e/02-fetch.mjs`: the same, in mobile mode (below).
 
