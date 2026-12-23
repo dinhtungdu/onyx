@@ -18,6 +18,8 @@ export default async function (obs, t) {
 		await obs.eval(`app.commands.executeCommandById("onyx-agent:open-onyx")`);
 		await t.step("a Copilot model researches a small topic and saves a cited note", async () => {
 			const started = Date.now();
+			// Other scenarios (11-deep-research) leave notes in Research/, so only the notes this run adds count.
+			const before = await obs.eval(`app.vault.getFiles().map((f) => f.path).filter((p) => p.startsWith("Research/"))`);
 			// A run takes minutes and one DevTools call gives up after 30 seconds, so it runs in the page and this polls for it.
 			await obs.eval(`(() => { window.__live = undefined; (async () => {
 			  const p = app.plugins.getPlugin('onyx-agent'), { ctx } = p.test;
@@ -44,8 +46,8 @@ export default async function (obs, t) {
 			t.log("answer:", JSON.stringify(r.answer));
 			t.check(r.status === "done" && r.calls.includes("deep_research"), `status ${r.status}; calls ${r.calls}; tool: ${r.tool?.text.slice(0, 300)}`);
 			t.check(r.tool && !r.tool.error, `the tool failed: ${r.tool?.text.slice(0, 400)}`);
-			const files = await obs.eval(`app.vault.getFiles().map((f) => f.path).filter((p) => p.startsWith("Research/"))`);
-			t.check(files.length === 1, `files in Research/: ${files}`);
+			const files = (await obs.eval(`app.vault.getFiles().map((f) => f.path).filter((p) => p.startsWith("Research/"))`)).filter((p) => !before.includes(p));
+			t.check(files.length === 1, `new files in Research/: ${files}`);
 			const body = readFileSync(join(obs.vault, files[0]), "utf8");
 			const [text, sources = ""] = body.split("\n## Sources\n");
 			const list = sources.trim().split("\n").filter((l) => /^\d+\. \[.*\]\(https?:\/\/.+\)$/.test(l));
