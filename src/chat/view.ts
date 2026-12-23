@@ -41,6 +41,7 @@ export class OnyxView extends ItemView {
 	private researchToggle!: HTMLButtonElement;
 	private picker!: HTMLInputElement;
 	private turns!: KeyedList<ChatTurn>;
+	private drawerWatch?: MutationObserver;
 
 	private generation = 0;
 	private closed = false;
@@ -192,12 +193,16 @@ export class OnyxView extends ItemView {
 		const resize = new ResizeObserver(() => this.following && this.scrollToBottom());
 		resize.observe(this.scroller);
 		this.register(() => resize.disconnect());
-		// Obsidian lifts the main window above the keyboard (--keyboard-height) but not a phone drawer, where Onyx lives. Shrink the view so it ends at the keyboard's top; the drawer's bottom rows go under it.
+		// Obsidian lifts the main window above the keyboard (--keyboard-height) but a phone drawer, where Onyx lives, may still reach under it. Shrink the view so it ends at the keyboard's top; the drawer's bottom rows go under it.
+		// The keyboard events fire on the main window, also when the drawer is in a window of its own (Obsidian 1.16 on Android).
 		const lift = () => this.liftAboveKeyboard();
 		for (const name of ["keyboardWillShow", "keyboardWillHide"]) {
 			window.addEventListener(name, lift);
 			this.register(() => window.removeEventListener(name, lift));
 		}
+		// Obsidian changes the drawer's bottom padding a moment after the keyboard event (it drops the native bottom row, which is the drawer's "has-native-bottom-bar" class). Measure again when that happens, or the view is lifted for padding that has since grown.
+		this.drawerWatch = new MutationObserver(lift);
+		this.register(() => this.drawerWatch?.disconnect());
 		this.toLatest.toggle(false);
 		this.paint();
 		// The chat's database may still be opening. Do not hold up Obsidian, or the layout, for it.
@@ -338,14 +343,17 @@ export class OnyxView extends ItemView {
 		this.toLatest.toggle(false);
 	}
 
-	/** Makes the view end at the top of the on-screen keyboard (CSS reads --onyx-lift), and stays on the newest message. */
+	/** Makes the view end at the top of the on-screen keyboard (CSS reads --onyx-lift), and stays on the newest message. A view already above the keyboard gets 0. */
 	private liftAboveKeyboard() {
 		const view = this.contentEl;
 		const follow = this.following;
 		view.style.setProperty("--onyx-lift", "0px");
+		// The keyboard's height is set on the main document. The view's rect is in its own window, which is another one when the drawer has its own (Android, Obsidian 1.16), so compare with that window's height.
 		const keyboard = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--keyboard-height")) || 0;
-		const lift = keyboard > 0 ? Math.max(0, Math.round(view.getBoundingClientRect().bottom - (window.innerHeight - keyboard))) : 0;
+		const lift = keyboard > 0 ? Math.max(0, Math.round(view.getBoundingClientRect().bottom - (view.win.innerHeight - keyboard))) : 0;
 		view.style.setProperty("--onyx-lift", `${lift}px`);
+		const drawer = view.closest(".workspace-drawer");
+		if (drawer) this.drawerWatch?.observe(drawer, { attributes: true, attributeFilter: ["class"] });
 		if (follow) this.scrollToBottom();
 	}
 

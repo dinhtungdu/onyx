@@ -328,6 +328,68 @@ export default async function (obs, t) {
 		t.check(after.bottom === closed.bottom && after.scrollH === closed.scrollH && after.gap < 4, `after the keyboard closes: ${JSON.stringify({ closed, after })}`);
 	});
 
+	// Obsidian 1.16 on Android draws a phone sidebar in a window of its own. Its rule for the drawer there is
+	// `body.is-sidebar-web-view.has-native-chrome.is-phone.is-android .workspace-drawer .workspace-drawer-inner { padding-bottom: var(--safe-area-inset-bottom) }`
+	// (0 while the native bottom row shows, class `has-native-bottom-bar`), and Android's bottom inset includes the keyboard. So the drawer
+	// already ends at the keyboard once the bottom row is gone, a moment after the keyboard event. The box must not be lifted again.
+	// Emulation cannot show the native interface, so this sets the same classes and variables on the emulated phone. Needs 1.16's app.css.
+	if (mobile) await t.step("keyboard, Android drawer that already ends at the keyboard (Obsidian 1.16): the box is not lifted twice, even when the padding grows after the event", async () => {
+		const KB = 300;
+		const set = (js) => obs.eval(`(() => { const root = document.querySelector(${JSON.stringify(VIEW)}); const drawer = root.closest(".workspace-drawer"); const inner = drawer.querySelector(".workspace-drawer-inner"); const html = document.documentElement.style, body = document.body.style; ${js} })()`);
+		const read = () => dom(`(() => { const c = root.querySelector(".onyx-chat-composer").getBoundingClientRect(); return { bottom: Math.round(c.bottom), inner: window.innerHeight, lift: root.querySelector(".onyx-chat").style.getPropertyValue("--onyx-lift") }; })()`);
+		const original = await set(`const was = body.getPropertyValue("--safe-area-inset-bottom"); document.body.classList.add("has-native-chrome", "is-android", "is-sidebar-web-view"); drawer.classList.add("has-native-bottom-bar"); body.setProperty("--safe-area-inset-bottom", "0px"); return was;`);
+		try {
+			await sleep(200);
+			const closed = await read();
+			// The keyboard opens: first the event, with the native bottom row still there.
+			await set(`html.setProperty("--keyboard-height", "${KB}px"); window.dispatchEvent(new Event("keyboardWillShow")); return true;`);
+			await sleep(100);
+			const early = await read();
+			// Then Obsidian drops the bottom row, and the drawer's padding becomes the inset (the keyboard's height).
+			const padding = await set(`drawer.classList.remove("has-native-bottom-bar"); body.setProperty("--safe-area-inset-bottom", "${KB}px"); return getComputedStyle(inner).paddingBottom;`);
+			await sleep(400);
+			const open = await read();
+			if (padding !== `${KB}px`) t.log("skipped the check: this Obsidian has no native Android drawer rule", padding);
+			else {
+				t.check(early.bottom < closed.bottom && early.lift !== "0px", `the first measure lifts the box (nothing has changed yet): ${JSON.stringify({ closed, early })}`);
+				const toKeyboard = open.inner - KB - open.bottom;
+				t.check(toKeyboard >= 8 && toKeyboard <= 12 && open.lift === "0px", `box is ${toKeyboard} px above the keyboard, lift ${open.lift}: ${JSON.stringify({ closed, early, open })}`);
+				await obs.screenshot("chat-13b-keyboard-open-android-drawer");
+			}
+			await set(`html.setProperty("--keyboard-height", "0px"); body.setProperty("--safe-area-inset-bottom", "0px"); drawer.classList.add("has-native-bottom-bar"); window.dispatchEvent(new Event("keyboardWillHide")); return true;`);
+			await sleep(300);
+			const after = await read();
+			t.check(after.bottom === closed.bottom && after.lift === "0px", `after the keyboard closes: ${JSON.stringify({ closed, after })}`);
+		} finally {
+			await set(`document.body.classList.remove("has-native-chrome", "is-android", "is-sidebar-web-view"); drawer.classList.remove("has-native-bottom-bar"); body.setProperty("--safe-area-inset-bottom", ${JSON.stringify(original)}); html.setProperty("--keyboard-height", "0px"); window.dispatchEvent(new Event("keyboardWillHide")); return true;`);
+		}
+	});
+
+	// A view in another window (a popout stands in for the Android sidebar window) is measured against that window, not the main one.
+	if (!mobile) await t.step("keyboard, view in another window: the lift ends the view at the keyboard in that window", async () => {
+		const KB = 300;
+		await obs.eval(`(async () => { const leaf = app.workspace.openPopoutLeaf({ size: { width: 420, height: 700 } }); await leaf.setViewState({ type: "onyx-chat", active: true }); window.__popout = leaf; return true; })()`);
+		try {
+			await obs.tab("vault");
+			await sleep(1500);
+			const r = await obs.eval(`(async () => {
+				const el = __popout.view.contentEl, win = el.win;
+				document.documentElement.style.setProperty("--keyboard-height", "${KB}px");
+				window.dispatchEvent(new Event("keyboardWillShow"));
+				const lift = el.style.getPropertyValue("--onyx-lift");
+				el.style.setProperty("--onyx-lift", "0px");
+				const bottom = el.getBoundingClientRect().bottom;
+				return { lift, bottom: Math.round(bottom), popout: win.innerHeight, main: window.innerHeight, otherWindow: win !== window };
+			})()`);
+			t.check(r.otherWindow && r.popout !== r.main, `the popout is not a window of the same height: ${JSON.stringify(r)}`);
+			// The view's bottom is at the bottom of its window, so it must come up by the whole keyboard.
+			t.check(r.lift === `${r.bottom - (r.popout - KB)}px` && r.bottom === r.popout, `the lift should be ${KB}px, measured in the popout: ${JSON.stringify(r)}`);
+		} finally {
+			await obs.eval(`(() => { document.documentElement.style.setProperty("--keyboard-height", "0px"); window.dispatchEvent(new Event("keyboardWillHide")); window.__popout?.detach(); return true; })()`).catch(() => {});
+			await obs.tab("vault");
+		}
+	});
+
 	await t.step("header menu: grouped-by-provider searchable model picker switches the model; effort and 'use for new chats'", async () => {
 		await openMenu();
 		await shotAll("15-header-menu");
